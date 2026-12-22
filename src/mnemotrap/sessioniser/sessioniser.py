@@ -87,7 +87,18 @@ class Sessioniser:
         self._arrivals += 1
         heapq.heappush(self._waiting, _Entry(item.time, self._arrivals, item))
         self._newest = max(item.time, self._newest or item.time)
-        while self._waiting and self._newest - self._waiting[0].time >= self._settings.hold:
+        yield from self._release()
+
+    def tick(self, now: datetime) -> Iterator[tuple[Session, Action]]:
+        """Yield actions that have waited long enough although nothing followed."""
+        self._newest = max(now, self._newest or now)
+        yield from self._release()
+
+    def _release(self) -> Iterator[tuple[Session, Action]]:
+        if self._newest is None:
+            return
+        settled = self._newest - self._settings.hold
+        while self._waiting and self._waiting[0].time <= settled:
             yield from self._process(heapq.heappop(self._waiting).item)
 
     def flush(self) -> Iterator[tuple[Session, Action]]:
@@ -145,7 +156,8 @@ class Sessioniser:
 
     def _open(self, action: Action) -> Session:
         session = Session(
-            id=f"{action.time:%Y%m%d-%H%M%S}-{len(self.sessions) + 1}",
+            # Derived from the first action, so that a replay gives the same id.
+            id=f"{action.time:%Y%m%d-%H%M%S}-{action.evidence.fingerprint[:6]}",
             origin=action.origin or action.host,
             started=action.time,
             last_seen=action.time,

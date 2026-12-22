@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from mnemotrap.actions import Evidence
+
 SYSLOG_HEADER = re.compile(
     r"^(?:\d{4}-\S+|\w{3} [ \d]\d [\d:]{8}) \S+ [^\s:\[]+(?:\[(?P<process>\d+)\])?: "
 )
@@ -27,7 +29,7 @@ class RawEvent:
     time: datetime
     received: datetime
     """When the Wazuh manager got the event."""
-    fingerprint: str
+    evidence: Evidence
     process: int | None = None
     repeat: int = 1
 
@@ -37,6 +39,7 @@ class RawEvent:
         line = record["full_log"]
         # Wazuh ids are not unique: events read in the same batch share one.
         fingerprint = hashlib.sha256(f"{host}\n{line}".encode()).hexdigest()[:16]
+        evidence = Evidence(fingerprint=fingerprint, line=line)
 
         if audit := AUDIT_HEADER.match(line):
             record_type, seconds = audit.groups()
@@ -48,7 +51,7 @@ class RawEvent:
                 message=line,
                 time=datetime.fromtimestamp(float(seconds), UTC),
                 received=datetime.fromisoformat(record["timestamp"]),
-                fingerprint=fingerprint,
+                evidence=evidence,
             )
 
         header = record.get("predecoder", {})
@@ -67,7 +70,7 @@ class RawEvent:
             message=message,
             time=_syslog_time(header.get("timestamp"), record["timestamp"]),
             received=datetime.fromisoformat(record["timestamp"]),
-            fingerprint=fingerprint,
+            evidence=evidence,
             process=int(prefix["process"]) if prefix and prefix["process"] else None,
             repeat=repeat,
         )

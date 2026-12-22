@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import heapq
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
+from mnemotrap.actions import Evidence
 from mnemotrap.mapper.audit import AuditEvent
 from mnemotrap.mapper.event import RawEvent
 
@@ -25,14 +26,17 @@ host's own time. The largest lag in lab recordings is 0.45 seconds."""
 class _Entry:
     time: datetime
     serial: int
-    raw: RawEvent = field(compare=False)
+    raw: list[RawEvent] = field(compare=False)
     parts: list[AuditEvent] = field(compare=False)
 
-    def whole(self) -> AuditEvent:
+    def whole(self) -> tuple[RawEvent, AuditEvent]:
         """The parts joined, with the system call record first."""
         records = [record for part in self.parts for record in part.records]
         records.sort(key=lambda record: record[0] != "SYSCALL")
-        return AuditEvent(self.serial, tuple(records))
+        first = self.raw[0]
+        line = "\n".join(raw.evidence.line for raw in self.raw)
+        evidence = Evidence(fingerprint=first.evidence.fingerprint, line=line)
+        return replace(first, evidence=evidence), AuditEvent(self.serial, tuple(records))
 
 
 class ReorderBuffer:
@@ -46,22 +50,32 @@ class ReorderBuffer:
         waiting = self._waiting.setdefault(raw.host, [])
         entry = self._entries.get((raw.host, part.serial))
         if entry and entry.time == raw.time:
+            entry.raw.append(raw)
             entry.parts.append(part)
         else:
-            entry = _Entry(raw.time, part.serial, raw, [part])
+            entry = _Entry(raw.time, part.serial, [raw], [part])
             self._entries[raw.host, part.serial] = entry
             heapq.heappush(waiting, entry)
-        newest = max(raw.time, self._newest.get(raw.host, raw.time))
-        self._newest[raw.host] = newest
-        while waiting and newest - waiting[0].time >= HOLD:
-            yield self._release(raw.host)
+        self._newest[raw.host] = max(raw.time, self._newest.get(raw.host, raw.time))
+        yield from self._release_ready(raw.host)
+
+    def tick(self, now: datetime) -> Iterator[tuple[RawEvent, AuditEvent]]:
+        """Yield events that have waited long enough although nothing followed."""
+        for host in self._waiting:
+            self._newest[host] = max(now, self._newest[host])
+            yield from self._release_ready(host)
 
     def flush(self) -> Iterator[tuple[RawEvent, AuditEvent]]:
         for host, waiting in self._waiting.items():
             while waiting:
                 yield self._release(host)
 
+    def _release_ready(self, host: str) -> Iterator[tuple[RawEvent, AuditEvent]]:
+        waiting = self._waiting[host]
+        while waiting and self._newest[host] - waiting[0].time >= HOLD:
+            yield self._release(host)
+
     def _release(self, host: str) -> tuple[RawEvent, AuditEvent]:
         entry = heapq.heappop(self._waiting[host])
         self._entries.pop((host, entry.serial), None)
-        return entry.raw, entry.whole()
+        return entry.whole()

@@ -1,9 +1,10 @@
 from datetime import UTC, datetime, timedelta
 
-from mnemotrap.actions import Action, Status, Verb
+from mnemotrap.actions import Action, Evidence, Status, Verb
 from mnemotrap.evaluation.alignment import Step, align
 
 START = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
+EVIDENCE = Evidence(fingerprint="e" * 16, line="")
 
 
 def step(number: int, seconds: float, verb: Verb = Verb.OBSERVE) -> Step:
@@ -18,7 +19,7 @@ def step(number: int, seconds: float, verb: Verb = Verb.OBSERVE) -> Step:
 def action(seconds: float, verb: Verb = Verb.OBSERVE) -> Action:
     return Action(
         time=START + timedelta(seconds=seconds), verb=verb, target="host://web-01",
-        status=Status.OK, host="web-01", rule="r", evidence="e",
+        status=Status.OK, host="web-01", rule="r", evidence=EVIDENCE,
     )  # fmt: skip
 
 

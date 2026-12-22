@@ -5,9 +5,10 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from datetime import datetime
 from urllib.parse import quote
 
-from mnemotrap.actions import Action, LoginOpened, Observation, SshDeparture
+from mnemotrap.actions import Action, Evidence, LoginOpened, Observation, SshDeparture
 from mnemotrap.inventory import Inventory
 from mnemotrap.mapper.audit import AuditEvent, Call
 from mnemotrap.mapper.commands import CommandMapper
@@ -33,6 +34,8 @@ class Coverage:
     mapped: Counter[str] = field(default_factory=Counter)
     ignored: Counter[str] = field(default_factory=Counter)
     unmapped: Counter[str] = field(default_factory=Counter)
+    examples: dict[str, Evidence] = field(default_factory=dict)
+    """The latest raw event of each unmapped kind, to write a rule from."""
     absorbed: int = 0
 
     @property
@@ -83,18 +86,29 @@ class Mapper:
                 self.coverage.absorbed += 1
                 return self._follow(self._reorder.push(event, audit))
 
-        self.coverage.unmapped[event.kind] += 1
+        self._count_unmapped(event.kind, event.evidence)
         return []
+
+    def tick(self, now: datetime) -> list[Observation]:
+        """What is decided because time passed, when no new events arrive."""
+        found = self._follow(self._reorder.tick(now))
+        for host in self._inventory.hosts:
+            found += self._decide(self._processes.expire(host, now))
+        return found
 
     def flush(self) -> list[Observation]:
         """Decide the processes still running at the end of a recording."""
         actions = self._follow(self._reorder.flush())
         return actions + self._decide(self._processes.flush())
 
+    def _count_unmapped(self, kind: str, evidence: Evidence) -> None:
+        self.coverage.unmapped[kind] += 1
+        self.coverage.examples[kind] = evidence
+
     def _follow(self, events: Iterable[tuple[RawEvent, AuditEvent]]) -> list[Observation]:
         found: list[Observation] = []
         for event, audit in events:
-            complete = self._processes.add(event.host, event.time, audit, event.fingerprint)
+            complete = self._processes.add(event.host, event.time, audit, event.evidence)
             if audit.call is Call.CONNECT and audit.peer:
                 found += self._departure(event, audit, *audit.peer)
             found += self._decide(complete)
@@ -131,7 +145,7 @@ class Mapper:
             account=fields.get("account"),
             process=event.process,
             rule=rule.id,
-            evidence=event.fingerprint,
+            evidence=event.evidence,
         )
         return [action] * event.repeat
 
@@ -142,7 +156,7 @@ class Mapper:
             if verdict.ignored:
                 self.coverage.ignored[verdict.ignored] += 1
             elif not verdict.findings:
-                self.coverage.unmapped[f"command:{process.program or 'unknown'}"] += 1
+                self._count_unmapped(f"command:{process.program or 'unknown'}", process.evidence)
             for finding in verdict.findings:
                 self.coverage.mapped[finding.rule] += 1
                 actions.append(
@@ -156,7 +170,7 @@ class Mapper:
                         account=process.account,
                         login_session=process.session,
                         rule=finding.rule,
-                        evidence=process.evidence,
+                        evidence=finding.evidence,
                     )
                 )
         return actions

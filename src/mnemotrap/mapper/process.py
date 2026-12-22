@@ -13,6 +13,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
+from mnemotrap.actions import Evidence
 from mnemotrap.mapper.audit import AT_FDCWD, WRITE_ONLY, X86_64, AuditEvent, Call
 
 EACCES = 13
@@ -31,6 +32,7 @@ class Opened:
     is_read: bool
     error: int
     """Zero if the open succeeded, otherwise the error number."""
+    evidence: Evidence
 
 
 @dataclass(frozen=True)
@@ -39,6 +41,7 @@ class Connection:
     address: str
     port: int
     error: int
+    evidence: Evidence
 
 
 @dataclass
@@ -47,7 +50,7 @@ class Process:
     pid: int
     parent: Process | None
     started: datetime
-    evidence: str
+    evidence: Evidence
     session: str
     account: str
     directory: str = "/"
@@ -80,9 +83,11 @@ class ProcessTracker:
     def __init__(self) -> None:
         self._processes: dict[tuple[str, int], Process] = {}
 
-    def add(self, host: str, time: datetime, event: AuditEvent, evidence: str) -> list[Process]:
+    def add(
+        self, host: str, time: datetime, event: AuditEvent, evidence: Evidence
+    ) -> list[Process]:
         """Take in one event and return the processes that are now complete."""
-        complete = self._expire(host, time)
+        complete = self.expire(host, time)
         if event.granted:
             pid, granted = event.granted
             if process := self._processes.get((host, pid)):
@@ -107,12 +112,12 @@ class ProcessTracker:
                 process.released = True
                 complete.append(process)
         elif event.call is Call.CONNECT and event.peer:
-            connection = Connection(time, *event.peer, _error(fields))
+            connection = Connection(time, *event.peer, _error(fields), evidence)
             process.connections.append(connection)
             if process.released:
                 complete.append(_continue(process, evidence, connections=[connection]))
         elif event.call is Call.OPEN and event.path:
-            opened = _opened(process, time, event, fields)
+            opened = _opened(process, time, event, fields, evidence)
             process.opened.append(opened)
             if process.released:
                 complete.append(_continue(process, evidence, opened=[opened]))
@@ -135,7 +140,7 @@ class ProcessTracker:
         time: datetime,
         event: AuditEvent,
         fields: dict[str, str],
-        evidence: str,
+        evidence: Evidence,
         process: Process | None,
     ) -> None:
         if process is None or process.released:
@@ -156,7 +161,8 @@ class ProcessTracker:
         process.arguments = event.arguments or ()
         process.directory = event.directory or process.directory
 
-    def _expire(self, host: str, now: datetime) -> list[Process]:
+    def expire(self, host: str, now: datetime) -> list[Process]:
+        """Release processes of a host that have been running for long."""
         expired = []
         for key, process in list(self._processes.items()):
             if process.host != host:
@@ -173,7 +179,7 @@ class ProcessTracker:
 
 def _continue(
     process: Process,
-    evidence: str,
+    evidence: Evidence,
     opened: list[Opened] | None = None,
     connections: list[Connection] | None = None,
 ) -> Process:
@@ -191,7 +197,13 @@ def _error(fields: dict[str, str]) -> int:
     return max(0, -int(fields.get("exit", "0")))
 
 
-def _opened(process: Process, time: datetime, event: AuditEvent, fields: dict[str, str]) -> Opened:
+def _opened(
+    process: Process,
+    time: datetime,
+    event: AuditEvent,
+    fields: dict[str, str],
+    evidence: Evidence,
+) -> Opened:
     path, is_directory = event.path or ("", False)
     is_openat = fields["arch"] == X86_64 and fields["syscall"] == "257"
     flags = int(fields["a2" if is_openat else "a1"], 16)
@@ -207,6 +219,7 @@ def _opened(process: Process, time: datetime, event: AuditEvent, fields: dict[st
         is_directory=is_directory,
         is_read=flags & 0o3 != WRITE_ONLY,
         error=_error(fields),
+        evidence=evidence,
     )
 
 

@@ -2,11 +2,12 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from mnemotrap.actions import Action, LoginOpened, Observation, SshDeparture, Status, Verb
+from mnemotrap.actions import Action, Evidence, LoginOpened, Observation, SshDeparture, Status, Verb
 from mnemotrap.sessioniser.sessioniser import Session, Sessioniser
 
 START = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
 ALICE, BOB = "10.77.0.101", "10.77.0.102"
+EVIDENCE = Evidence(fingerprint="e" * 16, line="")
 
 
 def at(seconds: float) -> datetime:
@@ -18,14 +19,15 @@ def attempt(
 ) -> Action:
     return Action(
         time=at(second), verb=Verb.REQUEST_ACCESS, target=f"ssh://user@{host}", status=status,
-        host=host, origin=origin, account="user", process=process, rule="r", evidence="e",
+        host=host, origin=origin, account="user", process=process, rule="r", evidence=EVIDENCE,
     )  # fmt: skip
 
 
 def command(second: float, host: str, login_session: str) -> Action:
     return Action(
         time=at(second), verb=Verb.OBSERVE, target=f"host://{host}/identity", status=Status.OK,
-        host=host, origin=host, account="user", login_session=login_session, rule="r", evidence="e",
+        host=host, origin=host, account="user", login_session=login_session, rule="r",
+        evidence=EVIDENCE,
     )  # fmt: skip
 
 

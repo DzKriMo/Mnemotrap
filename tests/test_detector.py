@@ -3,13 +3,14 @@ from pathlib import Path
 
 import pytest
 
-from mnemotrap.actions import Action, Status, Verb
+from mnemotrap.actions import Action, Evidence, Status, Verb
 from mnemotrap.detector.features import FeatureState
 from mnemotrap.detector.model import Model
 from mnemotrap.detector.parity import TOLERANCE, differences, read_traces
 from mnemotrap.detector.scorer import SessionScorer
 
 SAMPLE = Path(__file__).parent / "fixtures" / "memtrace" / "sample.jsonl.gz"
+EVIDENCE = Evidence(fingerprint="e" * 16, line="")
 
 
 def test_parity_with_the_paper() -> None:
@@ -48,7 +49,7 @@ def test_scoring_starts_at_the_prefix_and_leaves_out_pauses() -> None:
     def action(verb: Verb, number: int) -> Action:
         return Action(
             time=datetime(2026, 12, 22, tzinfo=UTC), verb=verb, target=f"file://web-01/{number}",
-            status=Status.OK, host="web-01", rule="r", evidence="e",
+            status=Status.OK, host="web-01", rule="r", evidence=EVIDENCE,
         )  # fmt: skip
 
     scorer = SessionScorer(prefix=3)

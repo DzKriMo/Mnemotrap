@@ -8,6 +8,7 @@ replays a recorded Wazuh archive and prints the sessions ranked by score.
 from __future__ import annotations
 
 import argparse
+from collections import OrderedDict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -22,12 +23,24 @@ from mnemotrap.mapper.event import RawEvent
 from mnemotrap.mapper.mapper import Mapper
 from mnemotrap.sessioniser.sessioniser import Session, Sessioniser, Settings
 
+DELIVERY = timedelta(seconds=2)
+"""Time within which Wazuh delivers an event. Without new events, everything
+older than this is assumed to have arrived."""
+
+REMEMBERED = 100_000
+"""Events kept in mind to recognise repeated deliveries."""
+
 
 @dataclass(frozen=True)
 class Update:
     session: Session
     action: Action
+    sequence: int
+    """Position of the action in its session, from 1."""
     score: Score | None
+    """Score after this action, None if there is none for it."""
+    session_score: Score | None
+    """Latest score of the session."""
     decided: datetime | None
     """Receipt time of the event that completed the decision, None at the end
     of a recording."""
@@ -48,9 +61,29 @@ class Pipeline:
         self.mapper = Mapper(inventory)
         self.sessioniser = Sessioniser(frozenset(inventory.hosts), settings)
         self._scorer = scorer or SessionScorer()
+        self._seen: OrderedDict[str, None] = OrderedDict()
 
     def feed(self, event: RawEvent) -> Iterator[Update]:
+        if self._is_duplicate(event):
+            return
         yield from self._advance(self.mapper.map(event), event.received)
+
+    def _is_duplicate(self, event: RawEvent) -> bool:
+        """The transport delivers at least once, so an event may come twice."""
+        fingerprint = event.evidence.fingerprint
+        if fingerprint in self._seen:
+            return True
+        self._seen[fingerprint] = None
+        if len(self._seen) > REMEMBERED:
+            self._seen.popitem(last=False)
+        return False
+
+    def tick(self, now: datetime) -> Iterator[Update]:
+        """Decide what only waits for time to pass. For live use, when idle."""
+        settled = now - DELIVERY
+        yield from self._advance(self.mapper.tick(settled), now)
+        for session, action in self.sessioniser.tick(settled):
+            yield self._score(session, action, now)
 
     def finish(self) -> Iterator[Update]:
         yield from self._advance(self.mapper.flush(), None)
@@ -63,7 +96,9 @@ class Pipeline:
                 yield self._score(session, action, decided)
 
     def _score(self, session: Session, action: Action, decided: datetime | None) -> Update:
-        return Update(session, action, self._scorer.add(session.id, action), decided)
+        score = self._scorer.add(session.id, action)
+        latest = self._scorer.latest.get(session.id)
+        return Update(session, action, len(session.actions), score, latest, decided)
 
 
 def replay(pipeline: Pipeline, archive: Path) -> list[Update]:

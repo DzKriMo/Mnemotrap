@@ -10,7 +10,7 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from mnemotrap.actions import Status, Verb
+from mnemotrap.actions import Evidence, Status, Verb
 from mnemotrap.inventory import Inventory
 from mnemotrap.mapper.process import EACCES, EINPROGRESS, Connection, Process
 
@@ -126,6 +126,7 @@ class Finding:
     verb: Verb
     target: str
     status: Status
+    evidence: Evidence
 
 
 @dataclass(frozen=True)
@@ -188,6 +189,7 @@ class CommandMapper:
                 user=_escape(self._rules.elevation.user(process)), host=process.host
             ),
             status=Status.OK if granted else Status.DENIED,
+            evidence=process.evidence,
         )
 
     def _reader(self, process: Process) -> Reader | None:
@@ -209,6 +211,7 @@ class CommandMapper:
                     verb=Verb.COLLECT,
                     target=_file(process.host, opened.path),
                     status=status,
+                    evidence=opened.evidence,
                 )
         return outcome.values()
 
@@ -223,7 +226,12 @@ class CommandMapper:
                 # failed command without one means the file was not there.
                 if process.exit_code and target not in already_read and not read:
                     yield Finding(
-                        "file-missing", process.started, Verb.COLLECT, target, Status.NOT_FOUND
+                        "file-missing",
+                        process.started,
+                        Verb.COLLECT,
+                        target,
+                        Status.NOT_FOUND,
+                        process.evidence,
                     )
                 continue
             for known in self._rules.known_files:
@@ -234,6 +242,7 @@ class CommandMapper:
                         verb=known.verb,
                         target=known.target.format(host=process.host),
                         status=self._path_status(process, path, Status.NOT_FOUND),
+                        evidence=process.evidence,
                     )
 
     def _command(self, process: Process, rule: CommandRule) -> Iterable[Finding]:
@@ -241,12 +250,12 @@ class CommandMapper:
         if rule.paths is None:
             status = rule.failure if process.exit_code else Status.OK
             target = rule.target.format(host=process.host)
-            yield Finding(rule.id, process.started, rule.verb, target, status)
+            yield Finding(rule.id, process.started, rule.verb, target, status, process.evidence)
             return
         for path in rule.paths.of(process) or [process.directory]:
             target = rule.target.format(host=process.host, path=_escape(path))
             status = self._path_status(process, path, rule.failure)
-            yield Finding(rule.id, process.started, rule.verb, target, status)
+            yield Finding(rule.id, process.started, rule.verb, target, status, process.evidence)
 
     @staticmethod
     def _path_status(process: Process, path: str, failure: Status) -> Status:
@@ -268,11 +277,18 @@ class CommandMapper:
             statuses = {
                 port: self._connection_status(process, attempts) for port, attempts in ports.items()
             }
-            first = min(attempts[0].time for attempts in ports.values())
+            first = min((attempts[0] for attempts in ports.values()), key=lambda c: c.time)
             if len(ports) >= self._rules.connections.scan_ports:
                 answered = Status.OK in statuses.values()
                 status = Status.OK if answered else Status.UNREACHABLE
-                yield Finding("port-scan", first, Verb.ENUMERATE, f"tcp://{host}", status)
+                yield Finding(
+                    "port-scan",
+                    first.time,
+                    Verb.ENUMERATE,
+                    f"tcp://{host}",
+                    status,
+                    first.evidence,
+                )
                 continue
             for port, attempts in ports.items():
                 yield Finding(
@@ -281,6 +297,7 @@ class CommandMapper:
                     Verb.INSPECT,
                     f"tcp://{host}:{port}",
                     statuses[port],
+                    attempts[0].evidence,
                 )
 
     def _connection_status(self, process: Process, attempts: list[Connection]) -> Status:

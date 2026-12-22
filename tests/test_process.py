@@ -1,5 +1,6 @@
 """Commands, built from audit events in the layout auditd writes them."""
 
+from datetime import timedelta
 from itertools import count
 
 import pytest
@@ -250,3 +251,18 @@ def test_events_cut_into_parts_are_joined(mapper: Mapper, host: Host, is_reverse
 def test_unknown_program_is_counted(mapper: Mapper, host: Host) -> None:
     assert run(mapper, host.start(5, 0, "socat"), host.exit(5, 0.1)) == []
     assert mapper.coverage.unmapped == {"command:socat": 1}
+
+
+def test_last_command_is_decided_when_nothing_follows(mapper: Mapper, host: Host) -> None:
+    end = host.exit(5, 0.1)
+    assert mapper.map(host.start(5, 0, "whoami")) + mapper.map(end) == []
+    assert mapper.tick(end.time + timedelta(seconds=0.5)) == []
+    [action] = mapper.tick(end.time + timedelta(seconds=1))
+    assert action.target == "host://file-01/identity"
+
+
+def test_evidence_is_the_event_that_shows_the_action(mapper: Mapper, host: Host) -> None:
+    path = "/srv/data/payroll.csv"
+    events = host.start(5, 0, "cat", path), host.open(5, 0.01, path), host.exit(5, 0.02)
+    found = [item for event in events for item in mapper.map(event)] + mapper.flush()
+    assert [item.evidence.line for item in found] == [events[1].message]

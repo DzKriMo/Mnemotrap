@@ -27,6 +27,8 @@ class Score:
     """Between 0 and 1. It ranks sessions, it is not a probability."""
     contributions: dict[str, float]
     """What each feature added to the score, before the final squashing."""
+    values: dict[str, float | None]
+    """The features themselves. None means undefined."""
 
     def top(self, count: int = 3) -> list[tuple[str, float]]:
         """The features that moved the score most, in either direction."""
@@ -58,4 +60,4 @@ class Model(BaseModel):
                 coefficient.weight * (value - coefficient.mean) / coefficient.scale
             )
         logit = self.intercept + sum(contributions.values())
-        return Score(1 / (1 + math.exp(-logit)), contributions)
+        return Score(1 / (1 + math.exp(-logit)), contributions, dict(values))

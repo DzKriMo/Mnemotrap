@@ -30,6 +30,15 @@ class Status(StrEnum):
     ERROR = "error"
 
 
+class Evidence(BaseModel):
+    """The raw event an action was derived from."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    fingerprint: str
+    line: str
+
+
 class Action(BaseModel):
     """One attacker action derived from raw evidence.
 
@@ -54,8 +63,7 @@ class Action(BaseModel):
     """Process number, for logins: the server process that accepted them."""
     rule: str
     """Mapping rule that produced the action."""
-    evidence: str
-    """Fingerprint of the raw event."""
+    evidence: Evidence
 
     @property
     def pair(self) -> tuple[Verb, str]:

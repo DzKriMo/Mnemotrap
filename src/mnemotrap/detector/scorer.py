@@ -15,6 +15,8 @@ class SessionScorer:
         self._model = model or Model.load()
         self._prefix = prefix
         self._states: dict[str, FeatureState] = {}
+        self.latest: dict[str, Score] = {}
+        """The current score of every session that has one."""
 
     def add(self, session: str, action: Action) -> Score | None:
         """Score the session after an action, or None while it is too short.
@@ -26,4 +28,7 @@ class SessionScorer:
         if action.verb is Verb.WAIT:
             return None
         state.add(state.count + 1, action.verb, action.target, action.status)
-        return self._model.score(state.values()) if state.count >= self._prefix else None
+        if state.count < self._prefix:
+            return None
+        score = self.latest[session] = self._model.score(state.values())
+        return score
