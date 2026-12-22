@@ -1,0 +1,14 @@
+version: 1
+source: su
+rules:
+  - id: su-refused
+    match: '^FAILED SU \(to (?P<user>\S+)\) (?P<account>\S+) on '
+    action: {verb: request_access, target: 'su://{user}@{host}', status: denied}
+
+  - id: su-allowed
+    match: '^\(to (?P<user>\S+)\) (?P<account>\S+) on '
+    action: {verb: request_access, target: 'su://{user}@{host}', status: ok}
+
+  - id: su-details
+    match: '^pam_\w+\(su(?:-l)?:\w+\): '
+    ignore: repeats the su summary line

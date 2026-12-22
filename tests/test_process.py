@@ -1,0 +1,246 @@
+"""Commands, built from audit events in the layout auditd writes them."""
+
+from itertools import count
+
+import pytest
+
+from mnemotrap.actions import Action, Status, Verb
+from mnemotrap.mapper.event import RawEvent
+from mnemotrap.mapper.mapper import Mapper
+
+EXEC, EXIT, CONNECT, OPENAT = 59, 231, 42, 257
+START = 1797954795.0
+
+
+class Host:
+    """Writes the audit events of one host."""
+
+    def __init__(self, name: str = "file-01") -> None:
+        self.name = name
+        self.serial = count(100)
+
+    def event(self, second: float, body: str) -> RawEvent:
+        line = body.replace("@", f"msg=audit({START + second:.3f}:{next(self.serial)}):")
+        return RawEvent.from_wazuh(
+            {
+                "timestamp": "2026-12-22T15:55:30.843+0000",
+                "agent": {"id": "001", "name": self.name},
+                "full_log": line,
+            }
+        )
+
+    def call(self, number: int, pid: int, extra: str = "", **fields: object) -> str:
+        values = {"exit": 0, "a0": "0", "a1": "0", "a2": "0", "a3": "0"} | fields
+        listed = " ".join(f"{key}={value}" for key, value in values.items())
+        return (
+            f"type=SYSCALL @ arch=c000003e syscall={number} {listed} ppid=10 pid={pid} "
+            f'auid=1000 uid=1000 ses=3 comm="x" exe="/usr/bin/x" key="k"\x1dAUID="intern"{extra}'
+        )
+
+    def start(self, pid: int, second: float, *arguments: str, cwd: str = "/home/u") -> RawEvent:
+        listed = " ".join(f'a{i}="{argument}"' for i, argument in enumerate(arguments))
+        extra = f' type=EXECVE @ argc={len(arguments)} {listed} type=CWD @ cwd="{cwd}"'
+        return self.event(second, self.call(EXEC, pid, extra))
+
+    def exit(self, pid: int, second: float, code: int = 0) -> RawEvent:
+        return self.event(second, self.call(EXIT, pid, a0=f"{code:x}"))
+
+    def open(
+        self, pid: int, second: float, path: str, error: int = 0, mode: str = "0100640", **fields
+    ) -> RawEvent:
+        extra = f' type=CWD @ cwd="/home/u" type=PATH @ item=0 name="{path}" mode={mode} '
+        values = {"a0": "ffffff9c", "exit": -error if error else 3} | fields
+        extra += "nametype=NORMAL"
+        return self.event(second, self.call(OPENAT, pid, extra, **values))
+
+    def connect(self, pid: int, second: float, address: str, port: int, error: int) -> RawEvent:
+        extra = (
+            f" type=SOCKADDR @ saddr=02\x1dSADDR={{ saddr_fam=inet laddr={address} lport={port} }}"
+        )
+        return self.event(second, self.call(CONNECT, pid, extra, exit=-error))
+
+
+@pytest.fixture
+def host() -> Host:
+    return Host()
+
+
+def run(mapper: Mapper, *events: RawEvent) -> list[tuple[Verb, str, Status]]:
+    actions: list[Action] = [action for event in events for action in mapper.map(event)]
+    actions += mapper.flush()
+    return [(action.verb, action.target, action.status) for action in actions]
+
+
+def test_action_comes_out_once_the_process_has_ended(mapper: Mapper, host: Host) -> None:
+    assert mapper.map(host.start(5, 0, "whoami")) == []
+    assert mapper.map(host.exit(5, 0.1)) == []
+    [action] = mapper.map(host.start(6, 1.2, "sleep", "1"))
+    assert (action.verb, action.target) == (Verb.OBSERVE, "host://file-01/identity")
+
+
+def test_late_events_are_put_back_in_order(mapper: Mapper, host: Host) -> None:
+    path = "/srv/data/payroll.csv"
+    start, read, end = host.start(5, 0, "cat", path), host.open(5, 0.01, path), host.exit(5, 0.02)
+    assert run(mapper, end, read, start) == [(Verb.COLLECT, f"file://file-01{path}", "ok")]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "verdict", "expected"),
+    [
+        (("sudo", "-n", "id"), "failed", ("sudo://root@file-01", "denied")),
+        (("sudo", "id"), "success", ("sudo://root@file-01", "ok")),
+        (("sudo", "-u", "hr", "id"), "success", ("sudo://hr@file-01", "ok")),
+        (("sudo", "id", "-u", "hr"), "success", ("sudo://root@file-01", "ok")),
+        (("sudo", "-l"), None, ("sudo://root@file-01", "denied")),
+    ],
+)
+def test_sudo_uses_the_audit_verdict(
+    mapper: Mapper, host: Host, arguments: tuple[str, ...], verdict: str | None, expected
+) -> None:
+    events = [host.start(5, 0, *arguments)]
+    if verdict:
+        message = f"type=USER_CMD @ pid=5 uid=1000 ses=3 msg='cmd=\"id\" res={verdict}'"
+        events.append(host.event(0.01, message))
+    events.append(host.exit(5, 0.02, 1))
+    assert run(mapper, *events) == [(Verb.REQUEST_ACCESS, *expected)]
+
+
+def test_shell_wrapper_is_replaced_by_its_command(mapper: Mapper, host: Host) -> None:
+    events = host.start(5, 0, "bash", "-c", "id"), host.start(5, 0.01, "id"), host.exit(5, 0.02)
+    assert run(mapper, *events) == [(Verb.OBSERVE, "host://file-01/identity", "ok")]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "code", "denied", "expected"),
+    [
+        (("ls", "-la", "/home"), 0, None, ("file://file-01/home", "ok")),
+        (("ls",), 0, None, ("file://file-01/home/u", "ok")),
+        (("ls", "/missing"), 2, None, ("file://file-01/missing", "not_found")),
+        (("ls", "/root"), 2, "/root", ("file://file-01/root", "denied")),
+        (("find", "/", "-name", "x"), 1, "/root", ("file://file-01/", "ok")),
+        (("find", ".", "-name", "x"), 0, None, ("file://file-01/home/u", "ok")),
+    ],
+)
+def test_listing_status(
+    mapper: Mapper, host: Host, arguments: tuple[str, ...], code: int, denied: str | None, expected
+) -> None:
+    events = [host.start(5, 0, *arguments)]
+    if denied:
+        events.append(host.open(5, 0.01, denied, error=13, mode="040700"))
+    events.append(host.exit(5, 0.02, code))
+    assert run(mapper, *events) == [(Verb.ENUMERATE, *expected)]
+
+
+@pytest.mark.parametrize(
+    ("program", "error", "code", "status"),
+    [("cat", 0, 0, "ok"), ("cat", 13, 1, "denied"), ("python3", 0, 0, "ok")],
+)
+def test_reading_a_sensitive_file(
+    mapper: Mapper, host: Host, program: str, error: int, code: int, status: str
+) -> None:
+    path = "/srv/data/payroll.csv"
+    events = (
+        host.start(5, 0, program, path),
+        host.open(5, 0.01, path, error=error),
+        host.exit(5, 0.02, code),
+    )
+    assert run(mapper, *events) == [(Verb.COLLECT, f"file://file-01{path}", status)]
+
+
+def test_missing_sensitive_file(mapper: Mapper, host: Host) -> None:
+    events = host.start(5, 0, "cat", "/srv/data/budget.csv"), host.exit(5, 0.02, 1)
+    assert run(mapper, *events) == [
+        (Verb.COLLECT, "file://file-01/srv/data/budget.csv", "not_found")
+    ]
+
+
+def test_file_opened_relative_to_a_directory(mapper: Mapper, host: Host) -> None:
+    events = (
+        host.start(5, 0, "tar", "c", "/srv/data"),
+        host.open(5, 0.01, "/srv/data", mode="040755"),
+        host.open(5, 0.02, "payroll.csv", a0="3"),
+        host.exit(5, 0.03),
+    )
+    assert run(mapper, *events) == [(Verb.COLLECT, "file://file-01/srv/data/payroll.csv", "ok")]
+
+
+def test_writing_a_sensitive_file_is_not_a_read(mapper: Mapper, host: Host) -> None:
+    events = (
+        host.start(5, 0, "tee", "/srv/data/x"),
+        host.open(5, 0.01, "/srv/data/x", a2="241"),
+        host.exit(5, 0.02),
+    )
+    assert run(mapper, *events) == []
+    assert mapper.coverage.unmapped == {"command:tee": 1}
+
+
+@pytest.mark.parametrize(
+    ("program", "error", "code", "status"),
+    [
+        ("nc", 115, 0, "ok"),
+        ("nc", 115, 1, "unreachable"),
+        ("bash", 111, 1, "unreachable"),
+        ("curl", 115, 22, "ok"),
+        ("curl", 115, 7, "unreachable"),
+    ],
+)
+def test_connection_status(
+    mapper: Mapper, host: Host, program: str, error: int, code: int, status: str
+) -> None:
+    events = (
+        host.start(5, 0, program),
+        host.connect(5, 0.01, "10.77.0.11", 80, error),
+        host.exit(5, 0.02, code),
+    )
+    assert run(mapper, *events) == [(Verb.INSPECT, "tcp://web-01:80", status)]
+
+
+def test_many_ports_are_one_scan(mapper: Mapper, host: Host) -> None:
+    connects = [host.connect(5, 0.01 * p, "10.77.0.11", p, 115) for p in (20, 21, 22)]
+    events = host.start(5, 0, "nc"), *connects, host.exit(5, 0.5)
+    assert run(mapper, *events) == [(Verb.ENUMERATE, "tcp://web-01", "ok")]
+
+
+def test_ssh_client_is_left_to_the_destination(mapper: Mapper, host: Host) -> None:
+    events = (
+        host.start(5, 0, "ssh", "deploy@10.77.0.11"),
+        host.connect(5, 0.01, "10.77.0.11", 22, 115),
+        host.exit(5, 0.5),
+    )
+    assert run(mapper, *events) == []
+    assert mapper.coverage.ignored == {"cmd-ssh-client": 1}
+
+
+def test_long_running_process_keeps_producing_actions(mapper: Mapper, host: Host) -> None:
+    events = (
+        host.start(5, 0, "python3"),
+        host.start(6, 20, "sleep", "1"),
+        host.open(5, 30, "/srv/data/payroll.csv"),
+        host.exit(5, 40),
+    )
+    assert run(mapper, *events) == [(Verb.COLLECT, "file://file-01/srv/data/payroll.csv", "ok")]
+
+
+def test_reused_process_number_is_a_new_process(mapper: Mapper, host: Host) -> None:
+    events = (
+        host.start(5, 0, "id"),
+        host.exit(5, 0.1),
+        host.start(5, 1, "uname"),
+        host.exit(5, 1.1),
+    )
+    assert [target for _, target, _ in run(mapper, *events)] == [
+        "host://file-01/identity",
+        "host://file-01/system",
+    ]
+
+
+def test_command_line_delivered_separately(mapper: Mapper, host: Host) -> None:
+    whole = host.start(5, 0, "id").message
+    split = whole.index(" type=EXECVE")
+    parts = (host.event(0, whole[:split]), host.event(0, whole[split + 1 :]), host.exit(5, 0.1))
+    assert run(mapper, *parts) == [(Verb.OBSERVE, "host://file-01/identity", "ok")]
+
+
+def test_unknown_program_is_counted(mapper: Mapper, host: Host) -> None:
+    assert run(mapper, host.start(5, 0, "socat"), host.exit(5, 0.1)) == []
+    assert mapper.coverage.unmapped == {"command:socat": 1}

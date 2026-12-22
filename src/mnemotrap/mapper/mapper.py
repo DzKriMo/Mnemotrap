@@ -3,64 +3,136 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from urllib.parse import quote
 
 from mnemotrap.actions import Action
 from mnemotrap.inventory import Inventory
+from mnemotrap.mapper.audit import AuditEvent
+from mnemotrap.mapper.commands import CommandMapper
 from mnemotrap.mapper.event import RawEvent
-from mnemotrap.mapper.rules import ActionTemplate, Rule, RuleFile, load_rule_files
+from mnemotrap.mapper.process import Process, ProcessTracker
+from mnemotrap.mapper.reorder import ReorderBuffer
+from mnemotrap.mapper.rules import ActionTemplate, Rule, load_command_rules, load_rule_files
+
+PROCESS_RECORDS = frozenset(
+    {"SYSCALL", "EXECVE", "CWD", "PATH", "PROCTITLE", "SOCKADDR", "USER_CMD"}
+)
 
 
 @dataclass
 class Coverage:
-    """What happened to the events seen so far."""
+    """What was decided so far.
+
+    One decision is made per log line, or per process for everything auditd
+    records about a process. `absorbed` counts the audit events behind the
+    process decisions.
+    """
 
     mapped: Counter[str] = field(default_factory=Counter)
     ignored: Counter[str] = field(default_factory=Counter)
     unmapped: Counter[str] = field(default_factory=Counter)
+    absorbed: int = 0
 
     @property
-    def total(self) -> int:
-        return self.mapped.total() + self.ignored.total() + self.unmapped.total()
+    def rate(self) -> float:
+        """Share of relevant decisions, those not ignored, that gave an action."""
+        relevant = self.mapped.total() + self.unmapped.total()
+        return self.mapped.total() / relevant if relevant else 0.0
 
 
 class Mapper:
-    def __init__(self, inventory: Inventory, files: list[RuleFile] | None = None) -> None:
+    def __init__(self, inventory: Inventory) -> None:
         self._inventory = inventory
         self._rules: dict[str, list[Rule]] = {}
-        for file in files if files is not None else load_rule_files():
+        for file in load_rule_files():
             self._rules.setdefault(file.source, []).extend(file.rules)
+        self._commands = CommandMapper(load_command_rules(), inventory)
+        self._reorder = ReorderBuffer()
+        self._processes = ProcessTracker()
         self.coverage = Coverage()
 
     def map(self, event: RawEvent) -> list[Action]:
-        """Actions for one event. Empty if it was ignored or has no rule."""
+        """Actions that can be decided now that this event has arrived.
+
+        A command is decided when its process ends, so its action may come out
+        with a later event. `Action.time` is always when it happened.
+        """
         for rule in self._rules.get(event.source, []):
-            found = rule.match.search(event.message)
-            if not found:
-                continue
-            fields = found.groupdict()
-            peer_host = self._inventory.name_of(fields.get("peer") or "")
-            if rule.origin == "lab_host" and peer_host is None:
-                continue
-            if rule.action is None:
-                self.coverage.ignored[rule.id] += 1
-                return []
-            self.coverage.mapped[rule.id] += 1
-            action = Action(
-                time=event.time,
-                verb=rule.action.verb,
-                target=_target(rule.action, event.host, fields),
-                status=rule.action.status,
-                host=event.host,
-                origin=peer_host or fields.get("peer"),
-                account=fields.get("account"),
-                rule=rule.id,
-                evidence=event.fingerprint,
-            )
-            return [action] * event.repeat
+            if found := rule.match.search(event.message):
+                fields = found.groupdict()
+                peer_host = self._inventory.name_of(fields.get("peer") or "")
+                if rule.origin == "lab_host" and peer_host is None:
+                    continue
+                return self._apply(rule, event, fields, peer_host)
+
+        if event.source == "audit":
+            audit = AuditEvent.parse(event.message)
+            if audit.records[0][0] in PROCESS_RECORDS:
+                self.coverage.absorbed += 1
+                return self._follow(self._reorder.push(event, audit))
+
         self.coverage.unmapped[event.kind] += 1
         return []
+
+    def flush(self) -> list[Action]:
+        """Decide the processes still running at the end of a recording."""
+        actions = self._follow(self._reorder.flush())
+        return actions + self._decide(self._processes.flush())
+
+    def _follow(self, events: Iterable[tuple[RawEvent, AuditEvent]]) -> list[Action]:
+        actions: list[Action] = []
+        for event, audit in events:
+            complete = self._processes.add(event.host, event.time, audit, event.fingerprint)
+            actions += self._decide(complete)
+        return actions
+
+    def _apply(
+        self, rule: Rule, event: RawEvent, fields: dict[str, str | None], peer_host: str | None
+    ) -> list[Action]:
+        if rule.action is None:
+            self.coverage.ignored[rule.id] += 1
+            return []
+        self.coverage.mapped[rule.id] += 1
+        action = Action(
+            time=event.time,
+            verb=rule.action.verb,
+            target=_target(rule.action, event.host, fields),
+            status=rule.action.status,
+            host=event.host,
+            origin=peer_host or fields.get("peer"),
+            account=fields.get("account"),
+            rule=rule.id,
+            evidence=event.fingerprint,
+        )
+        return [action] * event.repeat
+
+    def _decide(self, processes: Iterable[Process]) -> list[Action]:
+        actions: list[Action] = []
+        for process in processes:
+            verdict = self._commands.map(process)
+            if verdict.ignored:
+                self.coverage.ignored[verdict.ignored] += 1
+            elif not verdict.findings:
+                self.coverage.unmapped[f"command:{process.program or 'unknown'}"] += 1
+            for finding in verdict.findings:
+                self.coverage.mapped[finding.rule] += 1
+                actions.append(
+                    Action(
+                        time=finding.time,
+                        verb=finding.verb,
+                        target=finding.target,
+                        status=finding.status,
+                        host=process.host,
+                        origin=process.host,
+                        account=process.account,
+                        login_session=process.session,
+                        rule=finding.rule,
+                        evidence=process.evidence,
+                    )
+                )
+        return actions
 
 
 def _target(template: ActionTemplate, host: str, fields: dict[str, str | None]) -> str:

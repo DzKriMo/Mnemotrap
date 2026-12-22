@@ -1,0 +1,13 @@
+# sudo writes no line at all for some refusals, for example "sudo -n" by a user
+# it does not know. The audit log has a verdict for every call, so that is what
+# becomes an action (see commands.yaml), and these lines only repeat it.
+version: 1
+source: sudo
+rules:
+  - id: sudo-summary
+    match: '^\s*\S+ : .*\bCOMMAND='
+    ignore: repeats the audit verdict
+
+  - id: sudo-details
+    match: '^pam_\w+\(sudo:\w+\): '
+    ignore: repeats the audit verdict

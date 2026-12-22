@@ -1,0 +1,76 @@
+# What finished processes mean. Two kinds of evidence are used, in this order:
+#
+# 1. What the process did. Reading a file below a sensitive path is a
+#    `collect`, and an outbound connection is an `inspect`, whatever program
+#    did it.
+# 2. Which program ran. The rules below cover commands that leave no such
+#    trace. The first rule whose program (and argument pattern) fits decides.
+#
+# Targets name the information that was asked for, so `whoami` then `id` is a
+# repetition and `whoami` then `uname` is not. See decision 8.
+version: 1
+
+# Commands the system runs by itself at login, recognised by an ancestor.
+session_setup: '^/usr/bin/env -i PATH=\S+ run-parts --lsbsysinit /etc/update-motd\.d'
+
+# The audit log records whether each sudo call was granted.
+elevation: {programs: [sudo], user_options: [-u, --user], target: 'sudo://{user}@{host}'}
+
+connections:
+  # Distinct ports on one host, in one process, that make it a scan.
+  scan_ports: 3
+  # Exit codes that are errors to the program but prove the port answered.
+  answered: {curl: [22, 35, 52, 56], wget: [8]}
+
+# Reading one of these asks the same question as running the command.
+known_files:
+  - {verb: enumerate, target: 'host://{host}/accounts', files: [/etc/passwd, /etc/group, /etc/shadow]}
+  - {verb: enumerate, target: 'host://{host}/neighbours', files: [/etc/hosts, /proc/net/arp]}
+  - {verb: observe, target: 'host://{host}/system', files: [/etc/os-release, /etc/issue, /etc/hostname, /etc/debian_version, /proc/version, /proc/cpuinfo]}
+
+commands:
+  - {id: cmd-identity, programs: [whoami, id, groups, logname], verb: observe, target: 'host://{host}/identity'}
+  - {id: cmd-users, programs: [w, who, users, last, lastlog], verb: observe, target: 'host://{host}/users'}
+  - {id: cmd-system, programs: [uname, hostname, hostnamectl, uptime, lscpu, lsb_release, arch], verb: observe, target: 'host://{host}/system'}
+  - {id: cmd-processes, programs: [ps, top, htop, pgrep, pstree], verb: observe, target: 'host://{host}/processes'}
+  - {id: cmd-storage, programs: [df, mount, lsblk, findmnt], verb: observe, target: 'host://{host}/storage'}
+  - {id: cmd-environment, programs: [env, printenv, locale], verb: observe, target: 'host://{host}/environment'}
+
+  - {id: cmd-neighbours, programs: [arp], verb: enumerate, target: 'host://{host}/neighbours'}
+  - {id: cmd-ip-neighbours, programs: [ip], arguments: '^(?:-\S+ )*n(?:eigh\w*)?\b', verb: enumerate, target: 'host://{host}/neighbours'}
+  - {id: cmd-network, programs: [ip, ifconfig, route], verb: observe, target: 'host://{host}/network'}
+  - {id: cmd-sockets, programs: [ss, netstat, lsof], verb: enumerate, target: 'host://{host}/sockets'}
+  - {id: cmd-accounts, programs: [getent], arguments: '^(?:passwd|group|shadow)\b', verb: enumerate, target: 'host://{host}/accounts'}
+  - {id: cmd-hosts, programs: [getent], arguments: '^a?hosts', verb: enumerate, target: 'host://{host}/neighbours'}
+
+  - id: cmd-list-files
+    programs: [ls, dir, tree, du, stat]
+    paths: {value_options: [-d, -L, -I, -w]}
+    verb: enumerate
+    target: 'file://{host}{path}'
+    failure: not_found
+
+  - id: cmd-find-files
+    programs: [find]
+    paths: {until_option: true}
+    verb: enumerate
+    target: 'file://{host}{path}'
+    failure: not_found
+
+  - id: cmd-ssh-client
+    programs: [ssh, scp, sftp, rsync, sftp-server]
+    ignore: logins are reported by the destination, file access by the opens
+
+  - id: cmd-su
+    programs: [su]
+    ignore: reported in the authentication log
+
+  - id: cmd-wrapper
+    programs: [bash, sh, dash, sshpass, nohup, timeout, xargs, run-parts, sleep]
+    ignore: starts other programs or waits, which are seen on their own
+
+# Programs that read files. Without a sensitive or known file they are ignored
+# as pipeline filters if they name no file, and counted as unmapped otherwise.
+readers:
+  - {programs: [cat, tac, head, tail, less, more, nl, od, xxd, hexdump, strings, base64, base32, wc, cut, sort, uniq, tr, cp, mv, dd, tar, zip, gzip, md5sum, sha256sum, diff, file, vi, vim, nano], value_options: [-n, -c, -d, -f, -k]}
+  - {programs: [grep, egrep, fgrep, zgrep, awk, gawk, mawk, sed], skip: 1, value_options: [-F, -m, -A, -B, -C, -v]}

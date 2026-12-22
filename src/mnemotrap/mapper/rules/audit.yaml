@@ -1,12 +1,11 @@
-# auditd records. Only the records that repeat other evidence are handled so
-# far. Command, connection and file records (keys mt_exec, mt_connect, mt_data)
-# have no rules yet and are counted as unmapped.
+# auditd records that repeat other evidence. Commands, connections and file
+# access are not matched line by line: see commands.yaml.
 version: 1
 source: audit
 rules:
-  - id: audit-sshd-authentication
-    match: '^type=(?:USER_AUTH|USER_ACCT|USER_LOGIN|USER_ERR|USER_START|USER_END|CRED_ACQ|CRED_REFR|CRED_DISP) .*exe="/usr/sbin/sshd"'
-    ignore: repeats the SSH server log
+  - id: audit-authentication
+    match: '^type=(?:USER_(?!CMD)\w+|CRED_\w+) .*exe="/usr/(?:sbin/sshd|bin/sudo|bin/su)"'
+    ignore: repeats the authentication log
 
   - id: audit-login-session
     match: '^type=LOGIN '

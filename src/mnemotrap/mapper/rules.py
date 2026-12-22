@@ -1,14 +1,16 @@
-"""Mapping rules, loaded from YAML and checked at start-up.
+"""Line rules, loaded from YAML and checked at start-up.
 
-A rule file covers one log source. The first rule that matches decides, and it
-either produces an action or ignores the event for a stated reason. An event no
-rule matches is counted as unmapped, never guessed.
+A rule file covers one log source that writes self-contained lines. Commands
+need several events and have their own rules, in commands.yaml.
+
+Within a file, the first rule that matches decides. It either produces an
+action or ignores the event for a stated reason. An event no rule matches is
+counted as unmapped, never guessed.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
 from importlib import resources
 from string import Formatter
 from typing import Literal, Self
@@ -17,8 +19,10 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from mnemotrap.actions import Status, Verb
+from mnemotrap.mapper.commands import CommandRules
 
 BUILTIN_FIELDS = {"host"}
+COMMANDS = "commands.yaml"
 
 
 class _Strict(BaseModel):
@@ -60,15 +64,19 @@ class RuleFile(_Strict):
 
 
 def load_rule_files() -> list[RuleFile]:
-    files = [RuleFile.model_validate(document) for document in _documents()]
+    folder = resources.files("mnemotrap.mapper") / "rules"
+    names = sorted(entry.name for entry in folder.iterdir() if entry.name.endswith(".yaml"))
+    files = [RuleFile.model_validate(_read(name)) for name in names if name != COMMANDS]
     ids = [rule.id for file in files for rule in file.rules]
     if duplicates := {rule_id for rule_id in ids if ids.count(rule_id) > 1}:
         raise ValueError(f"duplicate rule ids: {sorted(duplicates)}")
     return files
 
 
-def _documents() -> Iterator[object]:
-    folder = resources.files("mnemotrap.mapper") / "rules"
-    for entry in sorted(folder.iterdir(), key=lambda item: item.name):
-        if entry.name.endswith(".yaml"):
-            yield yaml.safe_load(entry.read_text(encoding="utf-8"))
+def load_command_rules() -> CommandRules:
+    return CommandRules.model_validate(_read(COMMANDS))
+
+
+def _read(name: str) -> object:
+    path = resources.files("mnemotrap.mapper") / "rules" / name
+    return yaml.safe_load(path.read_text(encoding="utf-8"))

@@ -21,6 +21,11 @@ rules:
     match: '^Failed (?:password|keyboard-interactive/pam) for (?:invalid user )?(?P<account>.*) from (?P<peer>\S+) port \d+ ssh2$'
     action: {verb: request_access, target: 'ssh://{account}@{host}', status: denied}
 
+  - id: ssh-probe-from-lab-host
+    match: '^Connection closed by (?P<peer>[0-9a-f.:]+) port \d+$'
+    origin: lab_host
+    ignore: the connection is reported by the host it came from
+
   # A client that connects and leaves before authenticating, as port scanners do.
   - id: ssh-port-probe
     match: '^Connection closed by (?P<peer>[0-9a-f.:]+) port \d+$'
