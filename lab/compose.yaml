@@ -1,0 +1,76 @@
+# Isolated Mnemotrap lab. Start it with lab/lab.sh, which loads KVM first.
+#
+# The network is internal: nothing in the lab can reach the internet or the
+# workstation's other networks.
+name: mnemotrap-lab
+
+x-host: &host
+  build: ./host
+  image: mnemotrap/lab-host
+  cap_add: [NET_ADMIN]
+  devices: [/dev/kvm, /dev/net/tun]
+  depends_on:
+    wazuh:
+      condition: service_healthy
+  mem_limit: 900m
+  stop_grace_period: 2s
+
+services:
+  wazuh:
+    image: wazuh/wazuh-manager:4.14.12
+    hostname: wazuh
+    networks:
+      lab: {ipv4_address: 10.77.0.5}
+    volumes:
+      - ./manager/ossec.conf:/wazuh-config-mount/etc/ossec.conf:ro
+      - wazuh-logs:/var/ossec/logs
+    healthcheck:
+      test: [CMD-SHELL, "/var/ossec/bin/wazuh-control status | grep -q 'wazuh-remoted is running'"]
+      interval: 5s
+      timeout: 5s
+      start_period: 120s
+      retries: 5
+
+  web-01:
+    <<: *host
+    hostname: web-01
+    environment: {LAB_ROLE: web}
+    networks:
+      lab: {ipv4_address: 10.77.0.11}
+
+  file-01:
+    <<: *host
+    hostname: file-01
+    environment: {LAB_ROLE: file}
+    networks:
+      lab: {ipv4_address: 10.77.0.12}
+
+  jump-01:
+    <<: *host
+    hostname: jump-01
+    environment: {LAB_ROLE: jump}
+    networks:
+      lab: {ipv4_address: 10.77.0.13}
+
+  attacker:
+    build: ./attacker
+    image: mnemotrap/lab-attacker
+    hostname: attacker
+    init: true
+    command: [sleep, infinity]
+    networks:
+      lab: {ipv4_address: 10.77.0.100}
+    volumes:
+      - attacker-logs:/var/log/attacker
+
+networks:
+  lab:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.77.0.0/24
+          gateway: 10.77.0.1
+
+volumes:
+  wazuh-logs:
+  attacker-logs:
