@@ -1,0 +1,2 @@
+# The agents, prompts, memory and scenario generator of the paper, unchanged.
+adr @ git+https://github.com/DzKriMo/ADR@0e5887f5d33fcda64a4db40e57ea303b3fdfe55b

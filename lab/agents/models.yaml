@@ -1,0 +1,22 @@
+# Language models for the agents, in the format of the paper's ModelConfig.
+# Keys come from the environment (DEEPSEEK_API_KEY, OPENROUTER_API_KEY and so
+# on), never from a file. Check the prices with the provider before a paid run:
+# the spending limit is computed from them.
+
+# Answers from fixed rules, free and offline. For testing everything but the model.
+fake:
+  provider: fake
+  model_id: fake-heuristic
+  belief_probe_every: 0
+
+# Prices per million tokens from https://api-docs.deepseek.com/quick_start/pricing
+# on 2026-12-22, at the peak rate, so the spending limit errs on the safe side.
+deepseek-flash:
+  provider: deepseek
+  model_id: deepseek-flash
+  temperature: 0.2
+  max_tokens: 300
+  belief_probe_every: 0
+  cache_mode: live
+  usd_per_mtok_in: 0.30
+  usd_per_mtok_out: 1.20
