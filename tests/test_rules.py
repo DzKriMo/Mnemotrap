@@ -7,7 +7,15 @@ ACTION = {"verb": "inspect", "target": "tcp://{host}:22", "status": "ok"}
 
 
 def test_shipped_rules_load() -> None:
-    assert {file.source for file in load_rule_files()} == {"sshd", "sudo", "su", "audit", "wazuh"}
+    assert {file.source for file in load_rule_files()} == {
+        "sshd",
+        "sudo",
+        "su",
+        "audit",
+        "wazuh",
+        "useradd",
+        "chpasswd",
+    }
     assert load_command_rules().commands
 
 

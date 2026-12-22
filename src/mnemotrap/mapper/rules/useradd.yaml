@@ -1,0 +1,7 @@
+# Account tools. Their log lines do not say who ran them, the audit log does.
+version: 1
+source: useradd
+rules:
+  - id: useradd-details
+    match: '^(?:new user|new group|add )'
+    ignore: repeats the audit records of the change
