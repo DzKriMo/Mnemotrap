@@ -49,8 +49,9 @@ class Settings:
     """A pause at least this long inside a session is a `wait` action."""
     hold: timedelta = timedelta(seconds=2)
     """How long observations wait for earlier ones from other hosts."""
-    patience: timedelta = timedelta(seconds=10)
-    """How long an action waits for the login it belongs to, if that is late."""
+    patience: timedelta = timedelta(seconds=90)
+    """How long an action waits for the login it belongs to, if that is late.
+    Wazuh agents under load have delivered events 62 seconds late."""
 
 
 @dataclass

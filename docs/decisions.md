@@ -265,8 +265,14 @@ next one.
 2026-12-22
 
 The events that connect a login to its commands come from different logs and
-hosts and may be late. An action whose login is not known yet waits up to ten
+hosts and may be late. An action whose login is not known yet waits up to 90
 seconds for it. Before this change such actions opened sessions of their own.
+
+The first limit was ten seconds. With twelve language model agents at work, two
+Wazuh agents fell behind for about a minute and delivered events up to 62
+seconds late. Nothing was lost, but only 37 of 60 runs still matched their
+session exactly. The cause of the delay is not known, the logs of Wazuh do not mention
+it. Only actions with a missing link wait this long.
 
 Time moves forward on all hosts with the events of any host. Otherwise the last
 command on a quiet server would only be reported with the next one there. Events

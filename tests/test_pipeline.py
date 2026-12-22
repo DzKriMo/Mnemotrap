@@ -75,6 +75,6 @@ def test_a_quiet_host_does_not_wait_for_itself(inventory: Inventory) -> None:
     pipeline = Pipeline(inventory)
     assert not list(pipeline.feed(event("web-01", 0, start)))
     assert not list(pipeline.feed(event("web-01", 0.1, call.format(231))))
-    busy = [event("jump-01", second, "type=LOGIN @ pid=9 ses=2") for second in range(1, 16)]
+    busy = [event("jump-01", second, "type=LOGIN @ pid=9 ses=2") for second in range(1, 110)]
     updates = [update for other in busy for update in pipeline.feed(other)]
     assert [update.action.host for update in updates] == ["web-01"]

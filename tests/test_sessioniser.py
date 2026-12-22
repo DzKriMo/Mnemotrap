@@ -177,8 +177,7 @@ def test_commands_wait_for_a_late_login(sessioniser: Sessioniser) -> None:
 def test_commands_do_not_wait_forever(sessioniser: Sessioniser) -> None:
     list(sessioniser.add(command(1, "jump-01", "1")))
     assert len(list(sessioniser.tick(at(4)))) == 0
-    assert len(list(sessioniser.tick(at(14)))) == 1
-    # The login is known now, so the next command is not delayed.
-    assert len(list(sessioniser.add(command(15, "jump-01", "1")))) == 0
-    assert len(list(sessioniser.tick(at(17)))) == 1
+    assert len(list(sessioniser.tick(at(95)))) == 1
+    # The session exists now, so a command that arrives later is not held back.
+    assert len(list(sessioniser.add(command(30, "jump-01", "1")))) == 1
     assert len(sessioniser.sessions) == 1
