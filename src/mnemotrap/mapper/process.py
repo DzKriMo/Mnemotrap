@@ -12,6 +12,7 @@ import posixpath
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
+from itertools import takewhile
 
 from mnemotrap.actions import Evidence
 from mnemotrap.mapper.audit import AT_FDCWD, WRITE_ONLY, X86_64, AuditEvent, Call
@@ -22,6 +23,7 @@ SETTLE = timedelta(seconds=10)
 """A process still running after this long is released without an exit code."""
 KEEP_EXITED = timedelta(minutes=10)
 KEEP_RUNNING = timedelta(days=1)
+CLEANING = timedelta(minutes=1)
 
 
 @dataclass(frozen=True)
@@ -84,6 +86,9 @@ class Process:
 class ProcessTracker:
     def __init__(self) -> None:
         self._processes: dict[tuple[str, int], Process] = {}
+        self._running: dict[str, dict[int, Process]] = {}
+        """Processes not released yet, by host, in the order of their start."""
+        self._cleaned: datetime | None = None
 
     def add(
         self, host: str, time: datetime, event: AuditEvent, evidence: Evidence
@@ -114,7 +119,7 @@ class ProcessTracker:
         elif event.call is Call.EXIT:
             process.exit_code = int(fields["a0"], 16) & 0xFF
             if not process.released:
-                process.released = True
+                self._release(process)
                 complete.append(process)
         elif event.call is Call.CONNECT and event.peer:
             connection = Connection(time, *event.peer, _error(fields), evidence)
@@ -135,7 +140,7 @@ class ProcessTracker:
         """Release everything still running, at the end of a recording."""
         running = [process for process in self._processes.values() if not process.released]
         for process in running:
-            process.released = True
+            self._release(process)
         return running
 
     def _execute(
@@ -161,6 +166,9 @@ class ProcessTracker:
             self._processes[host, pid] = process
         # Running another program in the same process replaces the first one,
         # as in "bash -c id". What counts is the last program.
+        running = self._running.setdefault(host, {})
+        running.pop(pid, None)
+        running[pid] = process
         process.started = time
         process.evidence = evidence
         process.arguments = event.arguments or ()
@@ -168,18 +176,27 @@ class ProcessTracker:
 
     def expire(self, host: str, now: datetime) -> list[Process]:
         """Release processes of a host that have been running for long."""
-        expired = []
-        for key, process in list(self._processes.items()):
-            if process.host != host:
-                continue
-            if not process.released and now - process.started > SETTLE:
-                process.released = True
-                expired.append(process)
-            elif process.released:
-                keep = KEEP_RUNNING if process.exit_code is None else KEEP_EXITED
-                if now - process.started > keep:
-                    del self._processes[key]
+        self._forget(now)
+        running = self._running.setdefault(host, {})
+        # In order of their start, so the first recent one ends the search.
+        expired = list(takewhile(lambda p: now - p.started > SETTLE, running.values()))
+        for process in expired:
+            self._release(process)
         return expired
+
+    def _release(self, process: Process) -> None:
+        process.released = True
+        self._running.get(process.host, {}).pop(process.pid, None)
+
+    def _forget(self, now: datetime) -> None:
+        """Drop old processes now and then, so that memory does not grow."""
+        if self._cleaned and now - self._cleaned < CLEANING:
+            return
+        self._cleaned = now
+        for key, process in list(self._processes.items()):
+            keep = KEEP_RUNNING if process.exit_code is None else KEEP_EXITED
+            if process.released and now - process.started > keep:
+                del self._processes[key]
 
 
 def _continue(
