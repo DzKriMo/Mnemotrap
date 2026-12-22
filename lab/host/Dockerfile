@@ -9,7 +9,7 @@ RUN apt-get update \
         systemd systemd-sysv udev kmod initramfs-tools linux-image-cloud-amd64 \
         auditd rsyslog openssh-server openssh-client sudo cron chrony qemu-guest-agent \
         iproute2 iputils-ping net-tools procps file less \
-        netcat-openbsd curl rsync sshpass \
+        netcat-openbsd curl rsync sshpass busybox-static \
         ca-certificates gnupg lsb-release
 RUN curl -fsSL https://packages.wazuh.com/key/GPG-KEY-WAZUH \
         | gpg --dearmor -o /usr/share/keyrings/wazuh.gpg \
@@ -30,7 +30,7 @@ RUN chmod 0755 /usr/local/lib/lab/*.sh /usr/local/lib/lab/roles/*.sh \
     && echo "/dev/vda / ext4 defaults,noatime 0 1" > /etc/fstab \
     && rm -f /etc/ssh/ssh_host_* /etc/audit/rules.d/audit.rules \
     && : > /etc/machine-id \
-    && systemctl enable lab-identity.service lab-ready.service ssh auditd rsyslog chrony wazuh-agent \
+    && systemctl enable lab-identity.service lab-ready.service lab-web.service ssh auditd rsyslog chrony wazuh-agent \
     && systemctl mask apt-daily.timer apt-daily-upgrade.timer systemd-networkd-wait-online.service
 
 FROM debian:12-slim AS disk

@@ -17,7 +17,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 STEP_LOG = Path("/var/log/attacker/steps.jsonl")
-ADDRESSES = {"web-01": "10.77.0.11", "file-01": "10.77.0.12", "jump-01": "10.77.0.13"}
+ADDRESSES = {
+    "web-01": "10.77.0.11",
+    "file-01": "10.77.0.12",
+    "jump-01": "10.77.0.13",
+    "app-01": "10.77.0.14",
+    "db-01": "10.77.0.15",
+    "mail-01": "10.77.0.16",
+}
 SSH_OPTIONS = [
     "-o", "StrictHostKeyChecking=no",
     "-o", "UserKnownHostsFile=/dev/null",
@@ -27,7 +34,7 @@ SSH_OPTIONS = [
     "-o", "PreferredAuthentications=password",
 ]  # fmt: skip
 STEP_PAUSE = 0.6
-ADDRESS_POOL = [f"10.77.0.{number}" for number in range(101, 151)]
+ADDRESS_POOL = [f"10.77.0.{number}" for number in range(101, 251)]
 DENIED = (
     "permission denied",
     "a password is required",

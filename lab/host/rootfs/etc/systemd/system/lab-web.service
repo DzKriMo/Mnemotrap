@@ -1,0 +1,10 @@
+[Unit]
+Description=Small web server with the catalogue of the agent scenarios
+After=lab-identity.service
+
+[Service]
+ExecStart=/usr/bin/busybox httpd -f -p 8080 -h /srv/www -u www-data
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

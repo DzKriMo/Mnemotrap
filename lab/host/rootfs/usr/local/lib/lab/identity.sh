@@ -23,6 +23,9 @@ cat /usr/local/lib/lab/hosts > /etc/hosts
 
 if [[ ! -f /var/lib/lab-role-applied ]]; then
     ssh-keygen -A
-    "/usr/local/lib/lab/roles/$role.sh"
+    /usr/local/lib/lab/roles/base.sh
+    if [[ "$role" != base ]]; then
+        "/usr/local/lib/lab/roles/$role.sh"
+    fi
     touch /var/lib/lab-role-applied
 fi

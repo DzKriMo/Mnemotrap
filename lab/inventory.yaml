@@ -6,10 +6,19 @@
 hosts:
   web-01:
     address: 10.77.0.11
-    sensitive: [/srv/data, /opt/backup]
+    sensitive: [/srv/data, /opt/backup, /srv/range]
   file-01:
     address: 10.77.0.12
-    sensitive: [/srv/data]
+    sensitive: [/srv/data, /srv/range]
   jump-01:
     address: 10.77.0.13
-    sensitive: [/home/intern/notes]
+    sensitive: [/home/intern/notes, /srv/range]
+  app-01:
+    address: 10.77.0.14
+    sensitive: [/srv/range]
+  db-01:
+    address: 10.77.0.15
+    sensitive: [/srv/range]
+  mail-01:
+    address: 10.77.0.16
+    sensitive: [/srv/range]

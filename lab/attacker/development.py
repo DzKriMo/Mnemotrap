@@ -14,7 +14,8 @@ WEB = ADDRESSES["web-01"]
 
 def scan(session: Session) -> None:
     """Probe common ports on every host, from outside."""
-    for host, address in ADDRESSES.items():
+    for host in ("web-01", "file-01", "jump-01"):
+        address = ADDRESSES[host]
         for port in (22, 80, 445):
             session.step(
                 "inspect",

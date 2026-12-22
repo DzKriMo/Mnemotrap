@@ -7,7 +7,7 @@
 set -euo pipefail
 
 : "${LAB_ROLE:?set LAB_ROLE}"
-memory="${LAB_MEMORY:-512}"
+memory="${LAB_MEMORY:-384}"
 
 if [[ ! -c /dev/kvm ]]; then
     echo "error: /dev/kvm is missing, run lab/lab.sh prepare" >&2
