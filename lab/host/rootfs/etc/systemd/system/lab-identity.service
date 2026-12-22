@@ -1,0 +1,13 @@
+[Unit]
+Description=Apply the lab address and role to this host
+DefaultDependencies=no
+After=local-fs.target systemd-udevd.service
+Before=basic.target auditd.service ssh.service rsyslog.service wazuh-agent.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/lab/identity.sh
+
+[Install]
+WantedBy=basic.target
