@@ -21,6 +21,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from mnemotrap.service.settings import CHANNEL, Settings
 from mnemotrap.service.store import Label, Store
+from mnemotrap.service.traps import Decision, Mode
 
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
@@ -36,6 +37,18 @@ class LabelRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     label: Label | None
+
+
+class ModeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Mode
+
+
+class DecisionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Decision
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -76,6 +89,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def label(session_id: str, request: LabelRequest) -> None:
         if not store.label(session_id, request.label):
             raise HTTPException(404, "no such session")
+
+    @app.get("/api/trap")
+    def trap() -> dict[str, Any]:
+        traps = store.traps
+        return {"mode": traps.mode(), "baits": traps.all(), "log": traps.log()}
+
+    # PUT with a JSON body: a page from another site cannot send that without
+    # asking first, and nobody answers such a question.
+    @app.put("/api/trap/mode", status_code=204)
+    def set_mode(request: ModeRequest) -> None:
+        store.traps.set_mode(request.mode)
+
+    @app.put("/api/trap/baits/{bait_id}", status_code=204)
+    def decide(bait_id: str, request: DecisionRequest) -> None:
+        if not store.traps.decide(bait_id, request.decision):
+            raise HTTPException(409, "not possible in the current state of this bait")
 
     @app.get("/api/coverage")
     def coverage() -> list[dict[str, Any]]:

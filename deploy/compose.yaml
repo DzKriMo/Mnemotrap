@@ -1,7 +1,7 @@
 # The Mnemotrap platform. Start it with deploy/platform.sh.
 #
-# It shares nothing with the lab network. The only link is the log volume of the
-# Wazuh manager, mounted read-only in Fluent Bit.
+# It has two links to the lab: the log volume of the Wazuh manager, mounted
+# read-only in Fluent Bit, and the actuator, which talks to the Wazuh API.
 name: mnemotrap
 
 x-service: &service
@@ -17,8 +17,11 @@ x-service: &service
     MNEMOTRAP_REDIS_URL: redis://redis:6379/0
     MNEMOTRAP_DATABASE_URL: postgresql://mnemotrap:${MNEMOTRAP_DB_PASSWORD:?run deploy/platform.sh}@postgres/mnemotrap
     MNEMOTRAP_INVENTORY: /etc/mnemotrap/inventory.yaml
+    MNEMOTRAP_POLICY: /etc/mnemotrap/policy.yaml
+    MNEMOTRAP_WAZUH_ACCOUNT: /etc/mnemotrap/wazuh
   volumes:
     - ../lab/inventory.yaml:/etc/mnemotrap/inventory.yaml:ro
+    - ./policy.yaml:/etc/mnemotrap/policy.yaml:ro
   networks: [internal]
   depends_on:
     redis: {condition: service_healthy}
@@ -43,6 +46,19 @@ services:
   worker:
     <<: *service
     command: [python, -m, mnemotrap.service.worker]
+
+  # The only service that changes anything on a host, and the only one with a
+  # connection to the lab. It has no open ports.
+  actuator:
+    <<: *service
+    command: [python, -m, mnemotrap.service.actuator]
+    volumes:
+      - ../lab/inventory.yaml:/etc/mnemotrap/inventory.yaml:ro
+      - ./policy.yaml:/etc/mnemotrap/policy.yaml:ro
+      - ../lab/manager/api:/etc/mnemotrap/wazuh:ro
+    networks:
+      internal:
+      lab: {ipv4_address: 10.77.0.8}
 
   api:
     <<: *service
@@ -78,6 +94,9 @@ networks:
   internal:
     internal: true
   published:
+  lab:
+    external: true
+    name: mnemotrap-lab_lab
 
 volumes:
   redis-data:

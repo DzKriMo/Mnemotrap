@@ -14,6 +14,7 @@ from psycopg_pool import ConnectionPool
 from mnemotrap.detector.model import Score
 from mnemotrap.mapper.mapper import Coverage
 from mnemotrap.pipeline import Update
+from mnemotrap.service.traps import TrapStore
 
 Label = Literal["true_positive", "false_positive"]
 
@@ -44,6 +45,22 @@ SAVE_COVERAGE = """
     ON CONFLICT (outcome, kind) DO UPDATE SET
         count = excluded.count, example = excluded.example
 """
+# A session is caught when it uses bait, or when somebody uses the bait that only
+# this session was given: then both are the same attacker, or work together.
+SESSIONS = """
+    SELECT * FROM (
+        SELECT sessions.*, CASE
+            WHEN EXISTS (SELECT FROM bait_touches WHERE kind = 'used'
+                         AND sessions.id IN (session_id, owner_id)) THEN 'caught'
+            WHEN EXISTS (SELECT FROM bait_touches WHERE kind = 'read'
+                         AND session_id = sessions.id) THEN 'read'
+            ELSE (SELECT state FROM baits WHERE session_id = sessions.id
+                  ORDER BY state = 'proposed' DESC, changed DESC LIMIT 1)
+        END AS trap
+        FROM sessions
+    ) AS ranked
+    ORDER BY trap IS NOT DISTINCT FROM 'caught' DESC, score DESC NULLS LAST, last_seen DESC
+"""
 
 
 class Store:
@@ -51,6 +68,7 @@ class Store:
         self._pool = ConnectionPool(
             url, min_size=1, max_size=5, kwargs={"row_factory": dict_row}, open=False
         )
+        self.traps = TrapStore(self._pool)
 
     def open(self) -> None:
         """Connect, waiting for the database if needed, and create the tables."""
@@ -91,7 +109,8 @@ class Store:
             )
 
     def sessions(self) -> list[dict[str, Any]]:
-        return self._all("SELECT * FROM sessions ORDER BY score DESC NULLS LAST, last_seen DESC")
+        """Caught sessions first, then by score."""
+        return self._all(SESSIONS)
 
     def session(self, session_id: str) -> dict[str, Any] | None:
         found = self._all("SELECT * FROM sessions WHERE id = %s", session_id)
@@ -100,7 +119,7 @@ class Store:
         actions = self._all(
             "SELECT * FROM actions WHERE session_id = %s ORDER BY sequence", session_id
         )
-        return found[0] | {"actions": actions}
+        return found[0] | {"actions": actions, "baits": self.traps.for_session(session_id)}
 
     def label(self, session_id: str, label: Label | None) -> bool:
         """Record the analyst's verdict. False if there is no such session."""

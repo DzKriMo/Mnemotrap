@@ -12,6 +12,8 @@ import gzip
 import json
 import os
 from collections.abc import Iterator
+from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -20,14 +22,20 @@ from psycopg import connect
 from redis import Redis
 from starlette.websockets import WebSocketDisconnect
 
+from mnemotrap.deception.bait import Bait
+from mnemotrap.deception.policy import Policy
 from mnemotrap.inventory import Inventory
+from mnemotrap.pipeline import Update
 from mnemotrap.service import api, ingest
+from mnemotrap.service.actuator import Actuator
 from mnemotrap.service.settings import CHANNEL, Settings
 from mnemotrap.service.store import Store
 from mnemotrap.service.worker import Worker
 
 REDIS_URL = os.environ.get("MNEMOTRAP_TEST_REDIS_URL", "")
 DATABASE_URL = os.environ.get("MNEMOTRAP_TEST_DATABASE_URL", "")
+ROOT = Path(__file__).resolve().parents[1]
+NOW = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
 RECORDING = Path(__file__).parent / "fixtures" / "parallel" / "archives.json.gz"
 
 pytestmark = pytest.mark.skipif(
@@ -39,7 +47,10 @@ pytestmark = pytest.mark.skipif(
 def settings() -> Settings:
     Redis.from_url(REDIS_URL).flushdb()
     with connect(DATABASE_URL) as connection:
-        connection.execute("DROP TABLE IF EXISTS actions, sessions, coverage")
+        connection.execute("DROP VIEW IF EXISTS bait_touches")
+        connection.execute(
+            "DROP TABLE IF EXISTS actions, sessions, coverage, baits, trap_log, trap_settings"
+        )
     return Settings(REDIS_URL, DATABASE_URL, Path(), None, ("testserver",))
 
 
@@ -120,6 +131,157 @@ def test_replay_removes_what_an_older_version_left(
     after = snapshot(store)
     assert [row for row in after if row[0]["id"] != "older-than-the-stream"] == before
     assert len(after) == len(before) + 1
+
+
+class RecordingApi:
+    """Stands in for Wazuh and notes what the hosts would have been told."""
+
+    def __init__(self) -> None:
+        self.commands: list[tuple[str, ...]] = []
+        self.is_down = False
+
+    def run(self, *command: str) -> None:
+        if self.is_down:
+            raise OSError("connection refused")
+        self.commands.append(command)
+
+
+@pytest.fixture
+def policy(inventory: Inventory) -> Policy:
+    return Policy.load(ROOT / "deploy" / "policy.yaml", inventory)
+
+
+@pytest.fixture
+def api_of_wazuh() -> RecordingApi:
+    return RecordingApi()
+
+
+@pytest.fixture
+def actuator(api_of_wazuh: RecordingApi, store: Store, policy: Policy) -> Actuator:
+    return Actuator(api_of_wazuh, store.traps, policy, Redis.from_url(REDIS_URL))
+
+
+def new_bait(store: Store, session_id: str = "s", state: str = "approved") -> Bait:
+    bait = Bait.create(session_id, "web-01", "deploy", "vault-01")
+    assert store.traps.add(bait, state)
+    return bait
+
+
+def state_of(store: Store, bait: Bait) -> str:
+    return next(row["state"] for row in store.traps.all() if row["id"] == bait.id)
+
+
+def test_bait_is_planted_confirmed_and_removed(
+    store: Store, actuator: Actuator, api_of_wazuh: RecordingApi
+) -> None:
+    store.traps.set_mode("on")
+    bait = new_bait(store)
+    assert not store.traps.add(bait, "approved"), "one bait per session and host"
+    for _ in range(3):
+        actuator.step()
+    assert api_of_wazuh.commands == [("web-01", "plant", bait.id, "deploy", bait.password)]
+    assert state_of(store, bait) == "sent"
+    assert store.traps.report(bait.id, "planted", NOW, "")
+    assert not store.traps.report(bait.id, "planted", NOW, ""), "a replay changes nothing"
+
+    store.traps.set_mode("off")
+    for _ in range(3):
+        actuator.step()
+    assert api_of_wazuh.commands[1:] == [("web-01", "remove", bait.id, "deploy")]
+    assert store.traps.report(bait.id, "removed", NOW, "")
+    actors = [(row["actor"], row["event"]) for row in reversed(store.traps.log())]
+    assert actors == [
+        ("analyst", "mode on"),
+        ("policy", "approved"),
+        ("actuator", "sent"),
+        ("host", "planted"),
+        ("analyst", "mode off"),
+        ("actuator", "removing"),
+        ("host", "removed"),
+    ]
+
+
+@pytest.mark.parametrize("mode", ["off", "dry_run"])
+def test_nothing_is_planted_unless_switched_on(
+    store: Store, actuator: Actuator, api_of_wazuh: RecordingApi, mode: str
+) -> None:
+    store.traps.set_mode(mode)
+    bait = new_bait(store)
+    actuator.step()
+    assert api_of_wazuh.commands == []
+    assert state_of(store, bait) == "rejected"
+
+
+def test_an_unreachable_host_counts_as_failed(
+    store: Store, actuator: Actuator, api_of_wazuh: RecordingApi
+) -> None:
+    store.traps.set_mode("on")
+    api_of_wazuh.is_down = True
+    bait = new_bait(store)
+    actuator.step()
+    assert state_of(store, bait) == "failed"
+
+
+def test_an_analyst_decides_about_proposals(
+    store: Store, client: TestClient, actuator: Actuator, api_of_wazuh: RecordingApi
+) -> None:
+    assert client.get("/api/trap").json()["mode"] == "off"
+    assert client.put("/api/trap/mode", json={"mode": "on"}).status_code == 204
+    assert client.put("/api/trap/mode", json={"mode": "loud"}).status_code == 422
+    yes, no = new_bait(store, "a", "proposed"), new_bait(store, "b", "proposed")
+    actuator.step()
+    assert api_of_wazuh.commands == []
+
+    def decide(bait: Bait, decision: str) -> int:
+        path = f"/api/trap/baits/{bait.id}"
+        return client.put(path, json={"decision": decision}).status_code
+
+    assert (decide(yes, "approve"), decide(no, "reject")) == (204, 204)
+    assert decide(no, "approve") == 409
+    actuator.step()
+    assert [command[2] for command in api_of_wazuh.commands] == [yes.id]
+
+
+def test_worker_sets_bait_only_for_attackers_active_now(
+    settings: Settings, store: Store, inventory: Inventory, policy: Policy
+) -> None:
+    """The recording is old, so replaying it must not plant anything."""
+    store.traps.set_mode("on")
+    deliver(settings, gzip.decompress(RECORDING.read_bytes()).decode().splitlines())
+    worker = Worker(Redis.from_url(REDIS_URL), store, inventory, policy)
+    for _ in range(12):
+        worker.step()
+    assert store.traps.all() == []
+
+    session = next(s for s in worker._pipeline.sessioniser.sessions if len(s.hosts) > 1)
+    arrival = next(i for i, a in enumerate(session.actions) if a.host != session.hosts[0]) + 1
+    fresh = session.actions[arrival].model_copy(update={"time": datetime.now(UTC)})
+    early = replace(session, actions=[*session.actions[:arrival], fresh])
+    worker._set_traps(policy, [Update(early, fresh, arrival + 1, None, None, None)] * 2)
+    [bait] = store.traps.all()
+    assert (bait["session_id"], bait["host"], bait["state"]) == (session.id, "web-01", "approved")
+
+
+def test_using_bait_marks_the_user_and_the_one_it_was_for(
+    settings: Settings, store: Store, inventory: Inventory
+) -> None:
+    deliver(settings, gzip.decompress(RECORDING.read_bytes()).decode().splitlines())
+    work(store, inventory)
+    owner, user, other = (row["id"] for row in store.sessions()[:3])
+    bait = new_bait(store, owner, "approved")
+    with connect(DATABASE_URL) as connection:
+        for session_id, target in ((other, bait.file_target), (user, bait.login_target)):
+            connection.execute(
+                "INSERT INTO actions"
+                " (session_id, sequence, time, verb, target, status, host, rule, raw)"
+                " VALUES (%s, 999, now(), 'x', %s, 'ok', 'x', 'x', 'x')",
+                (session_id, target),
+            )
+    rows = {row["id"]: row["trap"] for row in store.sessions()}
+    assert (rows[owner], rows[user], rows[other]) == ("caught", "caught", "read")
+    assert {row["id"] for row in store.sessions()[:2]} == {owner, user}
+    [found] = store.session(user)["baits"]
+    assert [touch["kind"] for touch in found["touches"]] == ["read", "used"]
 
 
 def test_a_malformed_event_is_skipped(

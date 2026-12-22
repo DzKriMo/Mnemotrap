@@ -21,6 +21,10 @@ class Settings:
     """Folder with the built dashboard, if the API should serve it."""
     allowed_hosts: tuple[str, ...]
     """Host names the API answers to."""
+    policy: Path = Path("deploy/policy.yaml")
+    wazuh_url: str = "https://10.77.0.5:55000"
+    wazuh_account: Path = Path("lab/manager/api")
+    """Folder with the account and the certificate for the Wazuh API."""
 
     @classmethod
     def from_environment(cls) -> Settings:
@@ -35,4 +39,7 @@ class Settings:
             allowed_hosts=tuple(
                 os.environ.get("MNEMOTRAP_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
             ),
+            policy=Path(os.environ.get("MNEMOTRAP_POLICY", cls.policy)),
+            wazuh_url=os.environ.get("MNEMOTRAP_WAZUH_URL", cls.wazuh_url),
+            wazuh_account=Path(os.environ.get("MNEMOTRAP_WAZUH_ACCOUNT", cls.wazuh_account)),
         )
