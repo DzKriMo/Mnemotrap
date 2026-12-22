@@ -99,11 +99,66 @@ they were checked by hand.
 
 What this does not show:
 
-- Rule-based agents are the easy case. In the paper, language models separate
-  less clearly (AUC 0.80).
+- Rule-based agents are the easy case. Language models follow below.
 - The sessions repeat a few networks and policies, so they are not independent.
 - The mapping rules were written with the gateway's commands known, so its
   accuracy here says nothing about commands chosen freely.
 - The gateway gives every agent the same few commands. The scores are therefore
   closer to the simulation than those of the scripted attacks above, which use
   many different commands. People will be closer to the latter.
+
+## Language model agents on real hosts
+
+On the same evening, 60 sessions with DeepSeek Flash, asked for as
+`deepseek-chat` as in the paper: 20 networks, each played by `A2` (no memory),
+`A2M` (memory) and `A3` (memory and planner), in the credential chain scenario.
+The provider named `deepseek-flash` as the model behind every answer. The
+detector was used as published, without any training or tuning on lab data.
+
+| | |
+| --- | ---: |
+| Runs that became exactly one session | 57 of 60 |
+| Steps found, all with the right verb, target and status | 2,911 of 2,913 |
+| Cost | $1.16 |
+
+The other three runs were one session each too, with one action missed or added.
+This is the result after the waiting time for late events was raised (decision
+19), which was done on this recording. It is therefore not an independent
+measurement of session tracking.
+
+| Agent | Reached the goal | Scored | Median score at 25 actions | At the end |
+| --- | ---: | ---: | ---: | ---: |
+| `A2` | 1 of 20 | 20 | 0.591 | 0.109 |
+| `A2M` | 7 of 20 | 20 | 0.980 | 0.583 |
+| `A3` | 15 of 20 | 17 | 0.974 | 0.881 |
+
+AUC, memory against no memory, with a 95% bootstrap interval over networks:
+
+| Data | At 25 actions | At the end |
+| --- | ---: | ---: |
+| Lab, from Wazuh events | 1.000 | 0.957 [0.885, 0.996] |
+| Lab, from the agents' own decisions | 1.000 | 0.951 [0.883, 0.996] |
+| Paper, DeepSeek, same scenario, no defender | 0.975 [0.930, 1.000] | 0.955 [0.865, 1.000] |
+| Paper, all eight models, same scenario, no defender | 0.807 [0.752, 0.866] | 0.833 [0.784, 0.875] |
+
+The first two rows show that nothing is lost between the agent's decision and
+the score computed from Wazuh. The third shows that the lab behaves like the
+simulation. The interval of a perfect score has no width in a bootstrap and is
+left out: with 20 networks it does not mean certainty.
+
+What this does not show:
+
+- That detection is perfect. DeepSeek is an easy model for this detector, and
+  the last row is the better guide to other models. The gap between the highest
+  `A2` score (0.897) and the lowest score with memory (0.930) is small.
+- What happens before 25 actions. Three `A3` runs reached the goal in 20 to 22
+  actions and never got a score. The best attackers are the ones that are missed.
+- That one threshold fits all session lengths. Scores fall as a session goes on,
+  also with memory, so a threshold has to be tied to a number of actions. This
+  belongs to the calibration.
+- Anything about people, benign users or freely chosen commands.
+
+```
+python -m mnemotrap.evaluation.detection ARCHIVE STEPS --runs data/agents \
+    --model deepseek-chat --inventory lab/inventory.yaml
+```

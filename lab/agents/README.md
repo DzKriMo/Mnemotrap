@@ -63,7 +63,9 @@ Three things are required, and `run.py` checks all of them:
 3. A spending limit with `--max-usd`. It covers all runs of one call together.
 
 `python lab/agents/estimate.py` estimates the tokens beforehand. For 20 episodes
-each of A2, A2M and A3 it gives 2.7 million tokens in and 0.05 million out.
+each of A2, A2M and A3 it gives 2.7 million tokens in and 0.05 million out. The
+real runs with DeepSeek needed 3.6 and 0.07 million, because the agents took more
+steps. Allow for a third more than the estimate.
 
 To stop everything after the current step, create a file `lab/agents/KILL`.
 
