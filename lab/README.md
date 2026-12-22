@@ -9,7 +9,7 @@ machine. Nothing in it can reach the internet.
 | `web-01` | 10.77.0.11 | Web server, holds the backup job credentials |
 | `file-01` | 10.77.0.12 | File server, holds the protected data |
 | `jump-01` | 10.77.0.13 | Jump host with a weak account, the way in |
-| `attacker` | 10.77.0.100 | Runs the attacks, not monitored |
+| `attacker` | 10.77.0.100 to 150 | Runs the attacks, not monitored |
 
 The three hosts are Debian guests under KVM, each with its own auditd and Wazuh
 agent ([decision 1](../docs/decisions.md)). Recreating a host resets it.
@@ -24,7 +24,7 @@ agent ([decision 1](../docs/decisions.md)). Recreating a host resets it.
 
 ```
 lab/lab.sh up
-lab/lab.sh attack all        # or heldout, or one attack by name
+lab/lab.sh attack all        # or heldout, parallel, or one attack by name
 lab/lab.sh export data/raw
 lab/lab.sh down
 ```
@@ -45,5 +45,9 @@ truth for the mapper.
 
 Four more attacks form the held-out set: `survey`, `probe`, `harvest` and
 `vault`. They measure the mapper and are not used to develop it.
+
+`parallel` runs three longer attacks, two of each at the same time and each from
+its own address: `explorer` never repeats what worked, `looper` replays a fixed
+list, `hammer` guesses passwords for one account.
 
 The passwords in this directory are fixtures. They exist only on this network.

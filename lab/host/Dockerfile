@@ -22,6 +22,8 @@ COPY rootfs/ /
 # Copied on its own: a directory copy would reset the ownership of /var/ossec/etc,
 # and the agent then cannot store its key.
 COPY ossec.conf /var/ossec/etc/ossec.conf
+# Read logs every second. The default of two adds a second to every detection.
+RUN echo "logcollector.loop_timeout=1" >> /var/ossec/etc/local_internal_options.conf
 RUN chmod 0755 /usr/local/lib/lab/*.sh /usr/local/lib/lab/roles/*.sh \
     && chmod 0640 /etc/audit/rules.d/*.rules /var/ossec/etc/ossec.conf \
     && chown root:wazuh /var/ossec/etc/ossec.conf \

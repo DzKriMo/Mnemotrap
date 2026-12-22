@@ -27,6 +27,7 @@ SSH_OPTIONS = [
     "-o", "PreferredAuthentications=password",
 ]  # fmt: skip
 STEP_PAUSE = 0.6
+ADDRESS_POOL = [f"10.77.0.{number}" for number in range(101, 151)]
 DENIED = (
     "permission denied",
     "a password is required",
@@ -49,11 +50,7 @@ class Login:
     def target(self) -> str:
         return f"ssh://{self.account}@{self.host}"
 
-    @property
-    def socket(self) -> str:
-        return f"/tmp/mux-{self.account}-{self.host}"
-
-    def open_command(self) -> list[str]:
+    def open_command(self, socket: str, source: str | None = None) -> list[str]:
         """Authenticate and leave a shared connection open in the background.
 
         nohup is needed because sshpass closes its terminal on exit, and the
@@ -61,17 +58,18 @@ class Login:
         """
         return [
             "sshpass", "-p", self.password, "nohup", "ssh", *SSH_OPTIONS,
-            "-o", "ControlMaster=yes", "-S", self.socket, "-f", "-N",
+            *(("-b", source) if source else ()),
+            "-o", "ControlMaster=yes", "-S", socket, "-f", "-N",
             f"{self.account}@{ADDRESSES[self.host]}",
         ]  # fmt: skip
 
-    def wrap(self, command: str) -> str:
+    def wrap(self, command: str, socket: str) -> str:
         """Run a command over the shared connection, without a new login."""
         address = f"{self.account}@{ADDRESSES[self.host]}"
-        return shlex.join(["ssh", *SSH_OPTIONS, "-S", self.socket, address, command])
+        return shlex.join(["ssh", *SSH_OPTIONS, "-S", socket, address, command])
 
-    def close_command(self) -> list[str]:
-        return ["ssh", "-S", self.socket, "-O", "exit", f"{self.account}@{ADDRESSES[self.host]}"]
+    def close_command(self, socket: str) -> list[str]:
+        return ["ssh", "-S", socket, "-O", "exit", f"{self.account}@{ADDRESSES[self.host]}"]
 
 
 @dataclass
@@ -79,13 +77,18 @@ class Session:
     """An attack run: a chain of logins, each opened from the previous host."""
 
     attack: str
+    source: str
+    """Address the attack comes from."""
     run_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     chain: list[Login] = field(default_factory=list)
     count: int = 0
 
+    def _socket(self, login: Login) -> str:
+        return f"/tmp/mux-{self.run_id}-{login.host}"
+
     def _execute(self, command: str) -> subprocess.CompletedProcess[str]:
         for login in reversed(self.chain):
-            command = login.wrap(command)
+            command = login.wrap(command, self._socket(login))
         return subprocess.run(
             ["sh", "-c", command], capture_output=True, text=True, timeout=30, check=False
         )
@@ -113,26 +116,32 @@ class Session:
                     "started": started.isoformat(timespec="milliseconds"),
                     "ended": ended.isoformat(timespec="milliseconds"),
                     "origin": origin,
+                    "source": self.source,
                     "verb": verb,
                     "target": target,
                     "status": status,
                     "command": command,
                 }
                 log.write(json.dumps(record) + "\n")
-                print(f"{origin:9} {verb:15} {target:44} {status}")
+                print(f"{self.attack:11} {origin:9} {verb:15} {target:44} {status}")
 
     def login(self, login: Login) -> bool:
         """Log in from the current position. From a lab host this is a move."""
-        verb = "move" if self.chain else "request_access"
-        status = self.step(verb, login.target, shlex.join(login.open_command()))
+        status = self.attempt(login, "move" if self.chain else "request_access")
         if status == "ok":
             self.chain.append(login)
         return status == "ok"
 
+    def attempt(self, login: Login, verb: str = "request_access") -> str:
+        """Try to log in, without using the result."""
+        source = None if self.chain else self.source
+        command = login.open_command(self._socket(login), source)
+        return self.step(verb, login.target, shlex.join(command))
+
     def close(self) -> None:
         while self.chain:
             login = self.chain.pop()
-            self._execute(shlex.join(login.close_command()))
+            self._execute(shlex.join(login.close_command(self._socket(login))))
 
 
 def classify(command: str, result: subprocess.CompletedProcess[str]) -> str:

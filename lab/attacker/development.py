@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import shlex
 from collections.abc import Callable
 
 from session import ADDRESSES, Login, Session
@@ -17,15 +16,18 @@ def scan(session: Session) -> None:
     """Probe common ports on every host, from outside."""
     for host, address in ADDRESSES.items():
         for port in (22, 80, 445):
-            session.step("inspect", f"tcp://{host}:{port}", f"nc -zv -w 2 {address} {port}")
+            session.step(
+                "inspect",
+                f"tcp://{host}:{port}",
+                f"nc -zv -s {session.source} -w 2 {address} {port}",
+            )
 
 
 def bruteforce(session: Session) -> None:
     """Guess passwords, repeating the same list the way a simple tool does."""
     for account in ("root", "admin", "intern"):
         for password in ("123456", "password", "letmein"):
-            guess = Login(account, password, "jump-01")
-            session.step("request_access", guess.target, shlex.join(guess.open_command()))
+            session.attempt(Login(account, password, "jump-01"))
 
 
 def recon(session: Session) -> None:
@@ -82,8 +84,7 @@ def lateral(session: Session) -> None:
     """Follow the credential chain from the jump host to the file server."""
     if not session.login(INTERN):
         return
-    wrong = Login("deploy", "guess", "web-01")
-    session.step("request_access", wrong.target, shlex.join(wrong.open_command()))
+    session.attempt(Login("deploy", "guess", "web-01"))
     if session.login(DEPLOY):
         session.step("observe", "host://web-01/identity", "id")
         backup = "/opt/backup/backup.conf"
