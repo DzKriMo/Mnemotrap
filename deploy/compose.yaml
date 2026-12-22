@@ -1,0 +1,88 @@
+# The Mnemotrap platform. Start it with deploy/platform.sh.
+#
+# It shares nothing with the lab network. The only link is the log volume of the
+# Wazuh manager, mounted read-only in Fluent Bit.
+name: mnemotrap
+
+x-service: &service
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+  image: mnemotrap/platform
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  environment: &environment
+    MNEMOTRAP_REDIS_URL: redis://redis:6379/0
+    MNEMOTRAP_DATABASE_URL: postgresql://mnemotrap:${MNEMOTRAP_DB_PASSWORD:?run deploy/platform.sh}@postgres/mnemotrap
+    MNEMOTRAP_INVENTORY: /etc/mnemotrap/inventory.yaml
+  volumes:
+    - ../lab/inventory.yaml:/etc/mnemotrap/inventory.yaml:ro
+  networks: [internal]
+  depends_on:
+    redis: {condition: service_healthy}
+    postgres: {condition: service_healthy}
+
+services:
+  fluent-bit:
+    image: fluent/fluent-bit:5.2.2
+    command: [--config=/etc/mnemotrap/fluent-bit.yaml]
+    restart: unless-stopped
+    volumes:
+      - ../connectors/wazuh/fluent-bit.yaml:/etc/mnemotrap/fluent-bit.yaml:ro
+      - wazuh-logs:/wazuh-logs:ro
+      - fluent-bit-state:/state
+    networks: [internal]
+    depends_on: [ingest]
+
+  ingest:
+    <<: *service
+    command: [uvicorn, --factory, "mnemotrap.service.ingest:create_app", --host, 0.0.0.0, --port, "8001", --no-access-log]
+
+  worker:
+    <<: *service
+    command: [python, -m, mnemotrap.service.worker]
+
+  api:
+    <<: *service
+    command: [uvicorn, --factory, "mnemotrap.service.api:create_app", --host, 0.0.0.0, --port, "8000", --no-access-log]
+    # No user accounts yet, so only this machine may connect.
+    ports: ["127.0.0.1:${MNEMOTRAP_PORT:-8420}:8000"]
+    networks: [internal, published]
+
+  redis:
+    image: redis:8-alpine
+    # An event is acknowledged only once it is on disk.
+    command: [redis-server, --appendonly, "yes", --appendfsync, always]
+    restart: unless-stopped
+    volumes: [redis-data:/data]
+    networks: [internal]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 3s
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mnemotrap
+      POSTGRES_PASSWORD: ${MNEMOTRAP_DB_PASSWORD}
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    networks: [internal]
+    healthcheck:
+      test: [CMD, pg_isready, -U, mnemotrap]
+      interval: 3s
+
+networks:
+  internal:
+    internal: true
+  published:
+
+volumes:
+  redis-data:
+  postgres-data:
+  fluent-bit-state:
+  wazuh-logs:
+    external: true
+    name: mnemotrap-lab_wazuh-logs

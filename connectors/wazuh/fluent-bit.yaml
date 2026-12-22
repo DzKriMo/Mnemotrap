@@ -1,0 +1,31 @@
+# Ships the manager's full archive to Mnemotrap, one HTTP request per batch.
+#
+# The offset database survives restarts, and failed requests are repeated for
+# as long as needed, so events are delivered at least once. Mnemotrap drops
+# repeated ones.
+service:
+  flush: 0.2
+  log_level: warn
+  # Seconds between retries, growing from base to cap.
+  scheduler.base: 1
+  scheduler.cap: 5
+
+pipeline:
+  inputs:
+    - name: tail
+      path: /wazuh-logs/archives/archives.json
+      read_from_head: true
+      db: /state/offsets.db
+      refresh_interval: 1
+      buffer_max_size: 4M
+      mem_buf_limit: 64M
+
+  outputs:
+    - name: http
+      match: "*"
+      host: ingest
+      port: 8001
+      uri: /events
+      format: json_lines
+      json_date_key: false
+      retry_limit: no_limits
