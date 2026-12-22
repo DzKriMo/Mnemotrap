@@ -9,7 +9,7 @@ import argparse
 from collections import Counter
 from pathlib import Path
 
-from mnemotrap.evaluation.alignment import Step, align
+from mnemotrap.evaluation.alignment import align, read_steps
 from mnemotrap.inventory import Inventory
 from mnemotrap.mapper.archive import map_archive
 from mnemotrap.mapper.mapper import Mapper
@@ -22,8 +22,7 @@ def main() -> None:
     parser.add_argument("--inventory", type=Path, required=True)
     options = parser.parse_args()
 
-    lines = options.steps.read_text(encoding="utf-8").splitlines()
-    steps = [Step.model_validate_json(line) for line in lines]
+    steps = read_steps(options.steps)
     mapper = Mapper(Inventory.load(options.inventory))
     result = align(steps, map_archive(mapper, options.archive))
 

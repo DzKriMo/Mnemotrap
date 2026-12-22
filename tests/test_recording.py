@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from mnemotrap.evaluation.alignment import Alignment, Step, align
+from mnemotrap.evaluation.alignment import Alignment, align, read_steps
 from mnemotrap.inventory import Inventory
 from mnemotrap.mapper.archive import map_archive
 from mnemotrap.mapper.mapper import Mapper
@@ -14,10 +14,9 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 def evaluate(name: str, inventory: Inventory) -> tuple[Alignment, Mapper]:
     folder = FIXTURES / name
-    lines = (folder / "steps.jsonl").read_text(encoding="utf-8").splitlines()
     mapper = Mapper(inventory)
     actions = map_archive(mapper, folder / "archives.json.gz")
-    return align([Step.model_validate_json(line) for line in lines], actions), mapper
+    return align(read_steps(folder / "steps.jsonl"), actions), mapper
 
 
 @pytest.mark.parametrize("name", ["development", "heldout"])

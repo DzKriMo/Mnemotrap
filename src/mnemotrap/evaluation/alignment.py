@@ -12,6 +12,7 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
+from pathlib import Path
 
 from pydantic import AwareDatetime, BaseModel
 
@@ -28,10 +29,16 @@ class Step(BaseModel):
     started: AwareDatetime
     ended: AwareDatetime
     origin: str
+    source: str | None = None
     verb: Verb
     target: str
     status: Status
     command: str
+
+
+def read_steps(path: Path) -> list[Step]:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return [Step.model_validate_json(line) for line in lines]
 
 
 @dataclass(frozen=True)
