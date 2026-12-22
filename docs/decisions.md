@@ -220,6 +220,10 @@ Session ids are derived from the first action, so saving everything again
 overwrites rows with equal ones. Analyst verdicts are the only data that cannot
 be rebuilt, and replays do not touch them.
 
+After an update the replay may give other results than before. Once it has
+caught up, the worker removes sessions and actions that it did not produce
+again, except sessions older than the stream.
+
 Delivery is at least once. The pipeline recognises repeated events by their
 content.
 
@@ -239,3 +243,59 @@ Consequences:
 The API listens on the local machine only, checks the host name of requests and
 the origin of live connections, and can change nothing but verdicts. User
 accounts with roles are required before it can approve deception actions.
+
+## 18. SSH servers log arriving connections
+
+2026-12-22
+
+With nine agents moving between hosts as the same user, matching an outgoing SSH
+connection to the login that follows mixed up attackers, because logins take
+between 0.3 and 0.9 seconds and finish in any order. At level `VERBOSE` the
+server also logs when a connection arrives, a few hundredths of a second after
+it left. Mnemotrap matches the two and falls back to the login where the level
+is lower.
+
+Known limit: two attackers who connect from the same host to the same host
+within about 30 milliseconds can still be swapped. It happened once in the
+247 moves of one recording with twelve agents at a time, and not at all in the
+next one.
+
+## 19. Missing links are waited for, not guessed
+
+2026-12-22
+
+The events that connect a login to its commands come from different logs and
+hosts and may be late. An action whose login is not known yet waits up to ten
+seconds for it. Before this change such actions opened sessions of their own.
+
+Time moves forward on all hosts with the events of any host. Otherwise the last
+command on a quiet server would only be reported with the next one there. Events
+that arrive after a stall of the Wazuh agent, 15 seconds in one case, are still
+sorted among themselves.
+
+## 20. Agents act through a typed gateway
+
+2026-12-22
+
+The paper's agents run outside the lab and send typed requests through a pipe.
+The gateway inside builds every command from a fixed template and refuses
+anything else. The alternative, an agent with a shell in the lab, would need
+filters on free text, which are easy to get wrong, and a network route to the
+model.
+
+The paper's simulator keeps the state and predicts each outcome, and the real
+outcome must agree. This keeps the paper's observations and prompts unchanged,
+so results stay comparable.
+
+The paper's code refuses to run without an approval of its action list. In the
+lab the approval covers the gateway code instead, since that decides what can
+happen on the hosts. Language models cannot run without it. Rule-based agents
+can.
+
+## 21. su is mapped from the audit log
+
+2026-12-22
+
+The log line of `su` names both accounts but not the login it was made from.
+When several attackers use one account, it cannot be assigned. The audit log has
+a verdict with the login session, as for sudo (decision 10).

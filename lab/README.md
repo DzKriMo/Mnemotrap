@@ -1,6 +1,6 @@
 # Lab
 
-An isolated network with a Wazuh manager, three Linux hosts and an attacker
+An isolated network with a Wazuh manager, six Linux hosts and an attacker
 machine. Nothing in it can reach the internet.
 
 | Machine | Address | Role |
@@ -9,14 +9,15 @@ machine. Nothing in it can reach the internet.
 | `web-01` | 10.77.0.11 | Web server, holds the backup job credentials |
 | `file-01` | 10.77.0.12 | File server, holds the protected data |
 | `jump-01` | 10.77.0.13 | Jump host with a weak account, the way in |
-| `attacker` | 10.77.0.100 to 150 | Runs the attacks, not monitored |
+| `app-01`, `db-01`, `mail-01` | 10.77.0.14 to 16 | More hosts for the agent scenarios |
+| `attacker` | 10.77.0.100 to 250 | Runs the attacks, not monitored |
 
-The three hosts are Debian guests under KVM, each with its own auditd and Wazuh
+The hosts are Debian guests under KVM, each with its own auditd and Wazuh
 agent ([decision 1](../docs/decisions.md)). Recreating a host resets it.
 
 ## Requirements
 
-- Docker with Compose, and about 3 GB of free memory
+- Docker with Compose, and about 4 GB of free memory
 - A CPU with virtualisation enabled. On Windows, Docker Desktop with the WSL2
   backend works; `lab.sh` loads the KVM module and runs from Git Bash or WSL.
 
@@ -49,5 +50,7 @@ Four more attacks form the held-out set: `survey`, `probe`, `harvest` and
 `parallel` runs three longer attacks, two of each at the same time and each from
 its own address: `explorer` never repeats what worked, `looper` replays a fixed
 list, `hammer` guesses passwords for one account.
+
+The agents of the paper run in this lab too, see [agents](agents/README.md).
 
 The passwords in this directory are fixtures. They exist only on this network.

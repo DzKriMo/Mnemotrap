@@ -59,6 +59,13 @@ parts (decision 12), all 206 steps were found with the right verb, target and
 status. This recording was used to find the fault, so it is not a held-out
 result.
 
+## Changes since
+
+`su` is now mapped from the audit log instead of the authentication log
+(decision 21), and rules were added for account tools and connection details.
+None of this was derived from the held-out set, and its results are unchanged,
+but the rules are no longer the ones that were frozen for the measurement.
+
 ## Limits
 
 - The same person wrote the rules and both sets of attacks. People and AI agents

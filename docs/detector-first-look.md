@@ -64,3 +64,46 @@ in the calibration step, with its effect measured.
 `enumerate` is the same action, `looper` ends above `explorer` (0.707 against
 0.674), which is the wrong order. With the targets of decision 8 it ends below
 (0.872 against 0.992).
+
+## The paper's agents on real hosts
+
+Later the same day the rule-based agents of the paper ran through the gateway
+(`lab/agents`), up to twelve at a time, in three recordings. `A1` and `A1W` follow
+the same rules. Only their memory differs.
+
+| Agent | Memory | Scored sessions | Final score, lowest to highest |
+| --- | --- | ---: | ---: |
+| `A1` | everything | 20 | 0.917 to 0.972 |
+| `A1W` | three results | 23 | 0.159 to 0.457 |
+| `ARND` | none, random | 23 | 0.259 to 0.887 |
+
+Every `A1` session scored above every other one, on real Wazuh telemetry and
+with the model as published. Four `A1` sessions ended before the 25 actions a
+score needs.
+
+The first two recordings were used to find and fix faults in the mapper and the
+sessioniser. In the second, two of 30 runs are still partly swapped (decision
+18). The third was made after the last change to either:
+
+| Third recording | |
+| --- | ---: |
+| Runs that became exactly one session | 24 of 24 |
+| Actions found, with the right verb, target and status | 1,163 of 1,163 |
+| Delay from action to live score, median | 2.7 s |
+| Delay, 95th percentile | 3.7 s |
+| Longest delay | 6.3 s |
+
+Three of these actions are logins whose log line carries a time about three
+seconds after the login. The comparison by time alone counts them as missed;
+they were checked by hand.
+
+What this does not show:
+
+- Rule-based agents are the easy case. In the paper, language models separate
+  less clearly (AUC 0.80).
+- The sessions repeat a few networks and policies, so they are not independent.
+- The mapping rules were written with the gateway's commands known, so its
+  accuracy here says nothing about commands chosen freely.
+- The gateway gives every agent the same few commands. The scores are therefore
+  closer to the simulation than those of the scripted attacks above, which use
+  many different commands. People will be closer to the latter.

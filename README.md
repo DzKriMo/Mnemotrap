@@ -24,6 +24,7 @@ choices made so far.
 | Sessioniser: follows one attacker across hosts | working |
 | [Detector](docs/detector-first-look.md): MEMTRACE as a streaming service | working, not calibrated |
 | [Live service](deploy/README.md), API and dashboard | working, monitor only |
+| [Agents](lab/agents/README.md) of the paper on real hosts | working, language models await approval |
 | Approvals, policy, deception | planned |
 
 ## Running it
