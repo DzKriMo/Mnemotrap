@@ -79,7 +79,6 @@ class Process:
 class ProcessTracker:
     def __init__(self) -> None:
         self._processes: dict[tuple[str, int], Process] = {}
-        self._executions: dict[tuple[str, int], Process] = {}
 
     def add(self, host: str, time: datetime, event: AuditEvent, evidence: str) -> list[Process]:
         """Take in one event and return the processes that are now complete."""
@@ -90,7 +89,6 @@ class ProcessTracker:
                 process.granted = granted
             return complete
         if event.call is None:
-            self._late_records(host, event)
             return complete
 
         fields = event.first("SYSCALL") or {}
@@ -119,6 +117,9 @@ class ProcessTracker:
             if process.released:
                 complete.append(_continue(process, evidence, opened=[opened]))
         return complete
+
+    def find(self, host: str, pid: int) -> Process | None:
+        return self._processes.get((host, pid))
 
     def flush(self) -> list[Process]:
         """Release everything still running, at the end of a recording."""
@@ -154,14 +155,6 @@ class ProcessTracker:
         process.evidence = evidence
         process.arguments = event.arguments or ()
         process.directory = event.directory or process.directory
-        if not process.arguments:
-            self._executions[host, event.serial] = process
-
-    def _late_records(self, host: str, event: AuditEvent) -> None:
-        """Wazuh sometimes delivers the command line apart from its system call."""
-        if event.arguments and (process := self._executions.pop((host, event.serial), None)):
-            process.arguments = event.arguments
-            process.directory = event.directory or process.directory
 
     def _expire(self, host: str, now: datetime) -> list[Process]:
         expired = []

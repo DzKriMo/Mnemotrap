@@ -1,8 +1,9 @@
-"""Puts the audit events of each host back in order.
+"""Restores the audit events of each host: whole and in order.
 
-Wazuh analyses events in several threads, so the archive is only roughly in
-order. In lab recordings about one audit event in twenty arrives late, by up to
-half a second. A process cannot be followed if its files come before its start.
+Wazuh changes both on the way. It analyses events in several threads, so the
+archive is only roughly in order. And when processes run at the same time their
+records interleave in the audit log, which makes the agent cut one event into
+several. A process can only be followed from complete events in order.
 """
 
 from __future__ import annotations
@@ -16,37 +17,51 @@ from mnemotrap.mapper.audit import AuditEvent
 from mnemotrap.mapper.event import RawEvent
 
 HOLD = timedelta(seconds=1)
-"""How long an event waits for earlier ones, in the host's own time."""
+"""How long an event waits for its other parts and for earlier events, in the
+host's own time. The largest lag in lab recordings is 0.45 seconds."""
 
 
 @dataclass(order=True)
 class _Entry:
     time: datetime
     serial: int
-    arrival: int
     raw: RawEvent = field(compare=False)
-    audit: AuditEvent = field(compare=False)
+    parts: list[AuditEvent] = field(compare=False)
+
+    def whole(self) -> AuditEvent:
+        """The parts joined, with the system call record first."""
+        records = [record for part in self.parts for record in part.records]
+        records.sort(key=lambda record: record[0] != "SYSCALL")
+        return AuditEvent(self.serial, tuple(records))
 
 
 class ReorderBuffer:
     def __init__(self) -> None:
         self._waiting: dict[str, list[_Entry]] = {}
+        self._entries: dict[tuple[str, int], _Entry] = {}
         self._newest: dict[str, datetime] = {}
-        self._arrivals = 0
 
-    def push(self, raw: RawEvent, audit: AuditEvent) -> Iterator[tuple[RawEvent, AuditEvent]]:
-        """Add an event and yield those that have waited long enough."""
+    def push(self, raw: RawEvent, part: AuditEvent) -> Iterator[tuple[RawEvent, AuditEvent]]:
+        """Add an event or a part of one, and yield those that waited long enough."""
         waiting = self._waiting.setdefault(raw.host, [])
-        self._arrivals += 1
-        heapq.heappush(waiting, _Entry(raw.time, audit.serial, self._arrivals, raw, audit))
+        entry = self._entries.get((raw.host, part.serial))
+        if entry and entry.time == raw.time:
+            entry.parts.append(part)
+        else:
+            entry = _Entry(raw.time, part.serial, raw, [part])
+            self._entries[raw.host, part.serial] = entry
+            heapq.heappush(waiting, entry)
         newest = max(raw.time, self._newest.get(raw.host, raw.time))
         self._newest[raw.host] = newest
         while waiting and newest - waiting[0].time >= HOLD:
-            entry = heapq.heappop(waiting)
-            yield entry.raw, entry.audit
+            yield self._release(raw.host)
 
     def flush(self) -> Iterator[tuple[RawEvent, AuditEvent]]:
-        for waiting in self._waiting.values():
+        for host, waiting in self._waiting.items():
             while waiting:
-                entry = heapq.heappop(waiting)
-                yield entry.raw, entry.audit
+                yield self._release(host)
+
+    def _release(self, host: str) -> tuple[RawEvent, AuditEvent]:
+        entry = heapq.heappop(self._waiting[host])
+        self._entries.pop((host, entry.serial), None)
+        return entry.raw, entry.whole()

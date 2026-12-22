@@ -66,8 +66,8 @@ def host() -> Host:
 
 
 def run(mapper: Mapper, *events: RawEvent) -> list[tuple[Verb, str, Status]]:
-    actions: list[Action] = [action for event in events for action in mapper.map(event)]
-    actions += mapper.flush()
+    found = [item for event in events for item in mapper.map(event)] + mapper.flush()
+    actions = [item for item in found if isinstance(item, Action)]
     return [(action.verb, action.target, action.status) for action in actions]
 
 
@@ -234,11 +234,17 @@ def test_reused_process_number_is_a_new_process(mapper: Mapper, host: Host) -> N
     ]
 
 
-def test_command_line_delivered_separately(mapper: Mapper, host: Host) -> None:
-    whole = host.start(5, 0, "id").message
-    split = whole.index(" type=EXECVE")
-    parts = (host.event(0, whole[:split]), host.event(0, whole[split + 1 :]), host.exit(5, 0.1))
-    assert run(mapper, *parts) == [(Verb.OBSERVE, "host://file-01/identity", "ok")]
+@pytest.mark.parametrize("is_reversed", [False, True])
+def test_events_cut_into_parts_are_joined(mapper: Mapper, host: Host, is_reversed: bool) -> None:
+    """Records of parallel processes interleave, and Wazuh cuts the events."""
+    parts = []
+    for event in (host.start(5, 0, "nc"), host.connect(5, 0.01, "10.77.0.11", 80, 115)):
+        head, *tail = event.message.split(" type=")
+        parts += [host.event(0, head), *(host.event(0, f"type={record}") for record in tail)]
+    if is_reversed:
+        parts.reverse()
+    result = run(mapper, *parts, host.exit(5, 0.1, 1))
+    assert result == [(Verb.INSPECT, "tcp://web-01:80", "unreachable")]
 
 
 def test_unknown_program_is_counted(mapper: Mapper, host: Host) -> None:

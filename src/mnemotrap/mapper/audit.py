@@ -43,7 +43,7 @@ Fields = dict[str, str]
 
 @dataclass(frozen=True)
 class AuditEvent:
-    """The records of one audit event. Wazuh may deliver them in several parts."""
+    """The records of one audit event, or of a part of it."""
 
     serial: int
     records: tuple[tuple[str, Fields], ...]
