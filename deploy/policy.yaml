@@ -1,0 +1,25 @@
+# When Mnemotrap sets a trap, and where it may do so without asking.
+#
+# Nothing happens before the trap is switched on in the dashboard. The switch is
+# off after installation, and switching it off again removes all bait.
+
+decoy: vault-01
+
+# Bait is most useful on a host the attacker has just reached, because the
+# attacker is about to look around there. Whoever stays on one host gets it later.
+after_actions: 5
+arrival_actions: 3
+anywhere_after_actions: 20
+
+# Sessions that have a score and are below this one are left alone.
+minimum_score: 0.0
+
+# In the lab attacks last a minute or two, too short to wait for a person. On
+# hosts that are not listed here, an analyst has to approve every bait.
+automatic_hosts: [web-01, file-01, app-01, db-01, mail-01]
+
+lifetime_minutes: 60
+# An attacker that moves on gets another bait on the next host, until it has read
+# one.
+most_per_session: 3
+most_active: 50
