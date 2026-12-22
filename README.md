@@ -19,9 +19,23 @@ choices made so far.
 
 | Component | State |
 | --- | --- |
-| Isolated lab with Wazuh | in progress |
-| Event mapper | in progress |
+| [Isolated lab](lab/README.md) with Wazuh and three Linux hosts | working |
+| Event mapper: SSH logins and movement between hosts | working |
+| Event mapper: commands, connections and file access | next |
 | Sessioniser, detector, policy, deception, dashboard | planned |
+
+## Measuring the mapper
+
+The scripted attacks log their own steps, so the mapper can be scored against
+what really happened:
+
+```
+lab/lab.sh up
+lab/lab.sh attack all
+lab/lab.sh export data/raw
+python -m mnemotrap.evaluation data/raw/archives.json data/raw/steps.jsonl \
+    --inventory lab/inventory.yaml
+```
 
 ## Development
 
