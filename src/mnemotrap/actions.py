@@ -26,7 +26,7 @@ class Status(StrEnum):
 
 
 class Action(BaseModel):
-    """One attacker action derived from one raw event.
+    """One attacker action derived from raw evidence.
 
     `target` is a canonical string such as `ssh://deploy@web-01`. Two actions
     touch the same object exactly when their targets are equal.
@@ -43,6 +43,8 @@ class Action(BaseModel):
     origin: str | None = None
     """Lab host name or address the action came from."""
     account: str | None = None
+    login_session: str | None = None
+    """Audit session number, for actions seen inside a login on `host`."""
     rule: str
     """Mapping rule that produced the action."""
     evidence: str

@@ -1,5 +1,15 @@
 # Monitored hosts. The attacker machine is deliberately absent.
+#
+# `sensitive` must list the same paths as the watch_path calls in
+# lab/host/rootfs/usr/local/lib/lab/roles: reading a file below them is a
+# `collect` action.
 hosts:
-  web-01: 10.77.0.11
-  file-01: 10.77.0.12
-  jump-01: 10.77.0.13
+  web-01:
+    address: 10.77.0.11
+    sensitive: [/srv/data, /opt/backup]
+  file-01:
+    address: 10.77.0.12
+    sensitive: [/srv/data]
+  jump-01:
+    address: 10.77.0.13
+    sensitive: [/home/intern/notes]
