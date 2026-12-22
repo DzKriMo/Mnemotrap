@@ -1,7 +1,7 @@
 """Compare the live system with an offline replay of the same archive.
 
     python -m mnemotrap.evaluation.live ARCHIVE --inventory lab/inventory.yaml \\
-        --api http://localhost:8420
+        --api http://127.0.0.1:8420
 
 Transport, restarts and the wall clock must not change a result, so both have to
 agree on every session and every action.
@@ -25,7 +25,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="mnemotrap.evaluation.live")
     parser.add_argument("archive", type=Path)
     parser.add_argument("--inventory", type=Path, required=True)
-    parser.add_argument("--api", default="http://localhost:8420")
+    parser.add_argument("--api", default="http://127.0.0.1:8420")
     options = parser.parse_args()
 
     def get(path: str) -> Any:
