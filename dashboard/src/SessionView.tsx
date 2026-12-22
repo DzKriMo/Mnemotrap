@@ -3,6 +3,7 @@ import { type Action, type Label, type SessionDetail, setLabel, useResource } fr
 import { FeatureEffects } from "./FeatureEffects";
 import { formatDateTime, formatScore, formatTime } from "./format";
 import { ScoreChart } from "./ScoreChart";
+import { SessionTrap } from "./TrapView";
 
 export function SessionView({ id, revision }: { id: string; revision: number }) {
   const [edits, setEdits] = useState(0);
@@ -56,6 +57,7 @@ export function SessionView({ id, revision }: { id: string; revision: number }) 
         </button>
         {labelError && <span className="error">Not saved. {labelError}</span>}
       </div>
+      <SessionTrap id={id} baits={data.baits} />
       {data.features ? (
         <div className="panels">
           <section>

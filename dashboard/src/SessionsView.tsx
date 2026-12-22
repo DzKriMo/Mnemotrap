@@ -1,4 +1,5 @@
 import { type Session, useResource } from "./api";
+import { TRAP_STATES } from "./TrapView";
 import { formatDateTime, formatScore, formatTime } from "./format";
 
 const LABELS = { true_positive: "True positive", false_positive: "False positive" };
@@ -11,8 +12,8 @@ export function SessionsView({ revision }: { revision: number }) {
     <>
       <h1>Attack sessions</h1>
       <p className="hint">
-        Ranked by how stateful the behaviour looks. The score orders sessions. It is not a
-        probability, and it does not tell a person from a program.
+        Caught sessions come first, then the rest by how stateful the behaviour looks. The score
+        orders sessions. It is not a probability, and it does not tell a person from a program.
       </p>
       {data.length === 0 ? (
         <p>No activity yet.</p>
@@ -22,6 +23,7 @@ export function SessionsView({ revision }: { revision: number }) {
             <tr>
               <th className="number">Score</th>
               <th>Origin</th>
+              <th>Trap</th>
               <th>Hosts reached</th>
               <th className="number">Actions</th>
               <th>Started</th>
@@ -35,6 +37,9 @@ export function SessionsView({ revision }: { revision: number }) {
                 <td className="number">{formatScore(session.score)}</td>
                 <td>
                   <a href={`#/session/${encodeURIComponent(session.id)}`}>{session.origin}</a>
+                </td>
+                <td className={session.trap === "caught" ? "caught" : undefined}>
+                  {session.trap && TRAP_STATES[session.trap]}
                 </td>
                 <td>{session.hosts.join(", ")}</td>
                 <td className="number">{session.action_count}</td>

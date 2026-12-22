@@ -13,6 +13,8 @@ export interface Session {
   score: number | null;
   features: Features | null;
   label: Label;
+  /** State of its bait, or "read" or "caught" once it was touched. */
+  trap: string | null;
 }
 
 export interface Action {
@@ -31,6 +33,42 @@ export interface Action {
 
 export interface SessionDetail extends Session {
   actions: Action[];
+  baits: Bait[];
+}
+
+export type Mode = "off" | "dry_run" | "on";
+
+export interface Touch {
+  session_id: string;
+  origin: string;
+  sequence: number;
+  time: string;
+  kind: "read" | "used";
+}
+
+export interface Bait {
+  id: string;
+  session_id: string;
+  /** Null if the session no longer exists. */
+  origin: string | null;
+  host: string;
+  account: string;
+  state: string;
+  planted: string | null;
+  touches: Touch[];
+}
+
+export interface Trap {
+  mode: Mode;
+  baits: Bait[];
+  log: {
+    id: number;
+    time: string;
+    actor: string;
+    event: string;
+    bait_id: string | null;
+    detail: string | null;
+  }[];
 }
 
 export interface CoverageRow {
@@ -46,14 +84,20 @@ async function get<T>(path: string): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export async function setLabel(id: string, label: Label): Promise<void> {
-  const response = await fetch(`/api/sessions/${encodeURIComponent(id)}/label`, {
+async function put(path: string, body: object): Promise<void> {
+  const response = await fetch(path, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ label }),
+    body: JSON.stringify(body),
   });
-  if (!response.ok) throw new Error(`label: ${response.status} ${response.statusText}`);
+  if (!response.ok) throw new Error(`${path}: ${response.status} ${response.statusText}`);
 }
+
+export const setLabel = (id: string, label: Label) =>
+  put(`/api/sessions/${encodeURIComponent(id)}/label`, { label });
+export const setMode = (mode: Mode) => put("/api/trap/mode", { mode });
+export const decide = (bait: string, decision: "approve" | "reject" | "remove") =>
+  put(`/api/trap/baits/${encodeURIComponent(bait)}`, { decision });
 
 /** Load a resource, and again whenever `revision` changes. Old data stays visible. */
 export function useResource<T>(path: string, revision: number) {
