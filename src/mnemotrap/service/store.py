@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from datetime import datetime
 from importlib import resources
 from typing import Any, Literal
 
@@ -71,6 +72,23 @@ class Store:
             cursor.executemany(SAVE_SESSION, [_session_row(u) for u in latest.values()])
             cursor.executemany(SAVE_ACTION, [_action_row(u) for u in updates])
             cursor.executemany(SAVE_COVERAGE, _coverage_rows(coverage))
+
+    def prune(self, since: datetime, sessions: Iterable[str]) -> None:
+        """Remove what a replay from `since` on did not produce again.
+
+        This happens after an update that maps or groups events differently.
+        Sessions from before the oldest replayed event are kept.
+        """
+        with self._pool.connection() as connection:
+            connection.execute(
+                "DELETE FROM sessions WHERE started >= %s AND NOT id = ANY(%s)",
+                (since, list(sessions)),
+            )
+            connection.execute(
+                "DELETE FROM actions USING sessions WHERE session_id = id "
+                "AND started >= %s AND sequence > action_count",
+                (since,),
+            )
 
     def sessions(self) -> list[dict[str, Any]]:
         return self._all("SELECT * FROM sessions ORDER BY score DESC NULLS LAST, last_seen DESC")

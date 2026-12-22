@@ -97,6 +97,31 @@ def test_restart_and_repeated_delivery_change_nothing(
     assert store.sessions()[0]["label"] == "true_positive"
 
 
+def test_replay_removes_what_an_older_version_left(
+    settings: Settings, store: Store, inventory: Inventory
+) -> None:
+    deliver(settings, gzip.decompress(RECORDING.read_bytes()).decode().splitlines())
+    work(store, inventory)
+    before = snapshot(store)
+    with connect(DATABASE_URL) as connection:
+        for name, started in (("outdated", "2026-12-23"), ("older-than-the-stream", "2026-12-01")):
+            connection.execute(
+                "INSERT INTO sessions (id, origin, started, last_seen, hosts, action_count) "
+                "VALUES (%s, 'x', %s, %s, '{}', 0)",
+                (name, started, started),
+            )
+        connection.execute(
+            "INSERT INTO actions"
+            " (session_id, sequence, time, verb, target, status, host, rule, raw)"
+            " SELECT id, action_count + 1, now(), 'x', 'x', 'x', 'x', 'x', 'x' FROM sessions"
+            " WHERE action_count > 0"
+        )
+    work(store, inventory)
+    after = snapshot(store)
+    assert [row for row in after if row[0]["id"] != "older-than-the-stream"] == before
+    assert len(after) == len(before) + 1
+
+
 def test_a_malformed_event_is_skipped(
     settings: Settings, store: Store, inventory: Inventory
 ) -> None:

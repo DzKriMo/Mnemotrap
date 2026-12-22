@@ -34,6 +34,9 @@ class Worker:
         self._store = store
         self._pipeline = Pipeline(inventory)
         self._position = "0"
+        self._oldest: datetime | None = None
+        """Time of the first event read."""
+        self._is_pruned = False
         self.is_running = True
 
     def run(self) -> None:
@@ -52,6 +55,11 @@ class Worker:
             updates += self._pipeline.tick(datetime.now(UTC))
         if entries or updates:
             self._store.save(updates, self._pipeline.mapper.coverage)
+        if not entries and self._oldest and not self._is_pruned:
+            # The replay is over and saved. What it did not produce is outdated.
+            known = [session.id for session in self._pipeline.sessioniser.sessions]
+            self._store.prune(self._oldest, known)
+            self._is_pruned = True
         if updates:
             changed = sorted({update.session.id for update in updates})
             self._redis.publish(CHANNEL, json.dumps({"sessions": changed}))
@@ -62,7 +70,9 @@ class Worker:
             record = json.loads(line)
             if record["agent"]["id"] == MANAGER_ID:
                 return []
-            return list(self._pipeline.feed(RawEvent.from_wazuh(record)))
+            event = RawEvent.from_wazuh(record)
+            self._oldest = self._oldest or event.time
+            return list(self._pipeline.feed(event))
         except Exception:
             log.exception("skipped event %s", position.decode())
             self._pipeline.mapper.coverage.unmapped["invalid event"] += 1
