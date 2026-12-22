@@ -22,6 +22,19 @@ prepare() {
         sh -c 'modprobe kvm_amd 2> /dev/null || modprobe kvm_intel'
 }
 
+# Hosts are only useful once their agents deliver events to the manager.
+wait_for_agents() {
+    local expected active
+    expected=$(grep -c '<<: \*host' compose.yaml)
+    for _ in $(seq 60); do
+        active=$(docker compose exec -T wazuh /var/ossec/bin/agent_control -lc | grep -c 'ID: [0-9]*[1-9],' || true)
+        [[ "$active" -ge "$expected" ]] && return
+        sleep 1
+    done
+    echo "error: only $active of $expected agents are connected" >&2
+    return 1
+}
+
 case "${1:-}" in
     prepare)
         prepare
@@ -29,6 +42,7 @@ case "${1:-}" in
     up)
         prepare
         docker compose up --detach --build --wait
+        wait_for_agents
         ;;
     attack)
         docker compose exec -T attacker python attacks.py "${2:?attack name}"

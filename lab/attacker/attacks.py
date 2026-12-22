@@ -8,6 +8,7 @@ same (verb, target, status) terms the mapper produces:
 
 One JSON object per step is appended to /var/log/attacker/steps.jsonl.
 """
+
 from __future__ import annotations
 
 import argparse
