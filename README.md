@@ -16,7 +16,8 @@ and it does not say whether the attacker is a person or an AI agent.
 
 Twelve attackers at once on the lab, on 22 December 2026: six scripts and six
 rule-based agents. Wazuh reports 401 alerts, none of high severity. Nothing in
-them says that twelve attackers are at work.
+them says that twelve attackers are at work. (The later screenshots of the trap
+are from another run.)
 
 ![Wazuh dashboard with 401 alerts](docs/images/wazuh-alerts.png)
 
@@ -45,6 +46,25 @@ Every action leads back to the raw event.
   <img src="docs/images/raw-event-light.png" alt="An action opened to show the audit record it was mapped from">
 </picture>
 
+The trap turns a suspicion into proof. Every attacker gets a note with a login
+that nobody else has seen, and it leads to a decoy server. Here, 30 scripted
+runs: all 15 attackers with memory used it, one of 11 that forget, and none of 4
+ordinary users. Seven were caught before they had a score. See
+[how it works and what it cannot do](docs/trap.md).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/trap-sessions-dark.png">
+  <img src="docs/images/trap-sessions-light.png" alt="Sessions with the state of their trap, the caught ones first">
+</picture>
+
+This attacker left, came back from another address and was recognised by the
+login it used.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/trap-session-dark.png">
+  <img src="docs/images/trap-session-light.png" alt="A session whose bait was used from a new address">
+</picture>
+
 The ranking is not right yet for everyone. The two sessions at 0.990 on `jump-01`
 only guess passwords. See the [known limits](docs/detector-first-look.md).
 
@@ -61,7 +81,7 @@ choices made so far.
 | [Detector](docs/detector-first-look.md): MEMTRACE as a streaming service | working, not calibrated |
 | [Live service](deploy/README.md), API and dashboard | working, monitor only |
 | [Agents](lab/agents/README.md) of the paper on real hosts | working, 60 sessions with a language model recorded |
-| Approvals, policy, deception | planned |
+| [Trap](docs/trap.md): bait for each attacker, with approval and audit log | working, tested with scripted attackers |
 
 ## Running it
 
