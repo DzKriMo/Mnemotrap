@@ -32,6 +32,18 @@ class RunResult:
     first_score: Score | None
     last_score: Score | None
 
+    @property
+    def right(self) -> int:
+        """Steps whose action in the session has the same target. Being there at the
+        right time is not enough: attackers at the same pace fit each other's gaps."""
+        return sum(step.target == action.target for step, action in self.alignment.pairs)
+
+    @property
+    def is_whole(self) -> bool:
+        """The run became exactly one session, with nothing missing or foreign."""
+        steps = len(self.alignment.pairs) + len(self.alignment.missed)
+        return len(self.sessions) == 1 and self.right == steps and not self.alignment.extra
+
 
 def compare(updates: list[Update], sessions: list[Session], steps: list[Step]) -> list[RunResult]:
     runs: dict[str, list[Step]] = defaultdict(list)
@@ -66,11 +78,9 @@ def main() -> None:
     updates = replay(pipeline, options.archive)
     sessions = pipeline.sessioniser.sessions
     results = compare(updates, sessions, read_steps(options.steps))
-    print(f"{'attack':12} {'source':12} sessions  steps found  foreign  first score  last score")
+    print(f"{'attack':12} {'source':12} sessions  steps right  foreign  first score  last score")
     for result in results:
-        found = (
-            f"{len(result.alignment.pairs)}/{len(result.alignment.pairs + result.alignment.missed)}"
-        )
+        found = f"{result.right}/{len(result.alignment.pairs + result.alignment.missed)}"
         first, last = (
             f"{score.value:.3f}" if score else "-"
             for score in (result.first_score, result.last_score)
@@ -82,6 +92,7 @@ def main() -> None:
         if result.last_score:
             top = ", ".join(f"{name} {part:+.2f}" for name, part in result.last_score.top())
             print(f"{'':26}{top}")
+    print(f"runs that are exactly one session: {sum(r.is_whole for r in results)}/{len(results)}")
     matched = {id(session) for result in results for session in result.sessions}
     print(f"sessions without a run: {sum(id(session) not in matched for session in sessions)}")
 

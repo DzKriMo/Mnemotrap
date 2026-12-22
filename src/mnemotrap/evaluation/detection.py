@@ -91,10 +91,7 @@ def main() -> None:
 
     pairs = [pair for result in matched.values() for pair in result.alignment.pairs]
     missed = sum(len(result.alignment.missed) for result in matched.values())
-    whole = sum(
-        len(result.sessions) == 1 and not result.alignment.missed and not result.alignment.extra
-        for result in matched.values()
-    )
+    whole = sum(result.is_whole for result in matched.values())
     print(f"runs: {len(runs)}, recorded: {len(matched)}, exactly one session: {whole}")
     print(f"steps found: {len(pairs)} of {len(pairs) + missed}")
     for name in ("verb", "target", "status"):
