@@ -1,0 +1,43 @@
+# SSH server log. One login attempt writes several lines here and more in the
+# audit log. Exactly one line per attempt becomes an action: the server's own
+# verdict, "Accepted" or "Failed". See decision 3.
+#
+# User names are chosen by the attacker and may contain spaces, or text that
+# imitates the rest of the line. The patterns are anchored at the end of the
+# line, so the last "from ADDRESS port N" is the one the server wrote.
+version: 1
+source: sshd
+rules:
+  - id: ssh-login-from-lab-host
+    match: '^Accepted \S+ for (?P<account>.+) from (?P<peer>\S+) port \d+ ssh2(?:: .*)?$'
+    origin: lab_host
+    action: {verb: move, target: 'ssh://{account}@{host}', status: ok}
+
+  - id: ssh-login
+    match: '^Accepted \S+ for (?P<account>.+) from (?P<peer>\S+) port \d+ ssh2(?:: .*)?$'
+    action: {verb: request_access, target: 'ssh://{account}@{host}', status: ok}
+
+  - id: ssh-login-rejected
+    match: '^Failed (?:password|keyboard-interactive/pam) for (?:invalid user )?(?P<account>.*) from (?P<peer>\S+) port \d+ ssh2$'
+    action: {verb: request_access, target: 'ssh://{account}@{host}', status: denied}
+
+  # A client that connects and leaves before authenticating, as port scanners do.
+  - id: ssh-port-probe
+    match: '^Connection closed by (?P<peer>[0-9a-f.:]+) port \d+$'
+    action: {verb: inspect, target: 'tcp://{host}:22', status: ok}
+
+  - id: ssh-attempt-details
+    match: '^(?:Invalid user |pam_unix\(sshd:auth\): |PAM \d+ more authentication failure)'
+    ignore: repeats a login attempt that has its own verdict line
+
+  - id: ssh-connection-details
+    match: '^(?:Connection (?:closed|reset) by (?:authenticating|invalid) user |Disconnect(?:ed|ing) |Received disconnect |error: kex_exchange_identification: )'
+    ignore: end of a connection already accounted for
+
+  - id: ssh-session-details
+    match: '^pam_(?:unix|env)\(sshd:session\): '
+    ignore: session bookkeeping after a login
+
+  - id: ssh-server-lifecycle
+    match: '^(?:Server listening on |Received signal )'
+    ignore: service start and stop

@@ -1,0 +1,7 @@
+# Messages the Wazuh agent writes about itself.
+version: 1
+source: wazuh
+rules:
+  - id: wazuh-agent-lifecycle
+    match: '^ossec: Agent (?:started|stopped|disconnected)'
+    ignore: agent lifecycle

@@ -1,0 +1,17 @@
+# auditd records. Only the records that repeat other evidence are handled so
+# far. Command, connection and file records (keys mt_exec, mt_connect, mt_data)
+# have no rules yet and are counted as unmapped.
+version: 1
+source: audit
+rules:
+  - id: audit-sshd-authentication
+    match: '^type=(?:USER_AUTH|USER_ACCT|USER_LOGIN|USER_ERR|USER_START|USER_END|CRED_ACQ|CRED_REFR|CRED_DISP) .*exe="/usr/sbin/sshd"'
+    ignore: repeats the SSH server log
+
+  - id: audit-login-session
+    match: '^type=LOGIN '
+    ignore: assigns a login session number
+
+  - id: audit-host-lifecycle
+    match: '^type=(?:SERVICE_START|SERVICE_STOP|SYSTEM_BOOT|SYSTEM_RUNLEVEL|SYSTEM_SHUTDOWN|DAEMON_START|DAEMON_END|CONFIG_CHANGE) '
+    ignore: host and service lifecycle
