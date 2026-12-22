@@ -1,0 +1,7 @@
+# What Mnemotrap's own script reports. The deception module reads it directly.
+version: 1
+source: mnemotrap-bait
+rules:
+  - id: own-bait-report
+    match: '^(?:planted|removed|failed) [0-9a-f]{6}'
+    ignore: done by Mnemotrap itself

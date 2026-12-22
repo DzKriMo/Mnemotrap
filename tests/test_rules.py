@@ -13,6 +13,7 @@ def test_shipped_rules_load() -> None:
         "su",
         "audit",
         "wazuh",
+        "mnemotrap-bait",
         "useradd",
         "chpasswd",
     }

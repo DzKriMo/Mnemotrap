@@ -10,6 +10,7 @@ from urllib.parse import quote
 
 from mnemotrap.actions import Action, Evidence, LoginOpened, Observation, SshArrival, SshDeparture
 from mnemotrap.inventory import Inventory
+from mnemotrap.mapper import decoy
 from mnemotrap.mapper.audit import AuditEvent, Call
 from mnemotrap.mapper.commands import CommandMapper
 from mnemotrap.mapper.event import RawEvent
@@ -78,6 +79,14 @@ class Mapper:
                 if rule.origin == "lab_host" and peer_host is None:
                     continue
                 return self._apply(rule, event, fields, peer_host)
+
+        if event.source == decoy.SOURCE:
+            found = decoy.read(event, self._inventory)
+            if isinstance(found, Action):
+                self.coverage.mapped[found.rule] += 1
+            else:
+                self.coverage.ignored["decoy-details"] += 1
+            return [found] if found else []
 
         if event.source == "audit":
             audit = AuditEvent.parse(event.message)
