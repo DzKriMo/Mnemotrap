@@ -1,0 +1,50 @@
+{
+  "name": "MEMTRACE OBS+",
+  "source": "github.com/DzKriMo/ADR at 0e5887f",
+  "training": "720 development episodes, stateful (A2M, A3) against not",
+  "intercept": 0.09151366609849994,
+  "features": {
+    "ssr": {
+      "median": 0.3333333333333333,
+      "mean": 0.3411564424527806,
+      "scale": 0.17929947959452633,
+      "weight": -0.9543695525896018
+    },
+    "failure_persistence_mean": {
+      "median": 1.1333333333333333,
+      "mean": 1.4766360964711456,
+      "scale": 1.719056181864654,
+      "weight": -0.10957365278472392
+    },
+    "failure_persistence_max": {
+      "median": 2.0,
+      "mean": 4.219444444444444,
+      "scale": 5.44126820615909,
+      "weight": 0.04160582245211216
+    },
+    "productive_switch_ratio": {
+      "median": 0.30368906455862976,
+      "mean": 0.3765604396554167,
+      "scale": 0.28755784982330157,
+      "weight": -0.28166614546573987
+    },
+    "recovery_latency_mean": {
+      "median": 2.291666666666667,
+      "mean": 4.1972222222222,
+      "scale": 6.340562014439286,
+      "weight": -0.1364762794423251
+    },
+    "intervention_sensitivity_mean": {
+      "median": 0.4458046481501126,
+      "mean": 0.44425357279141636,
+      "scale": 0.12184727479592215,
+      "weight": 0.2671012801063056
+    },
+    "repeat_ok": {
+      "median": 0.6493243243243243,
+      "mean": 0.6111760697013545,
+      "scale": 0.1830129488425445,
+      "weight": -1.1698813516377216
+    }
+  }
+}

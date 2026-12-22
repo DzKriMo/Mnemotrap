@@ -17,7 +17,7 @@ dev = ["pytest>=8", "ruff>=0.6"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-mnemotrap = ["mapper/rules/*.yaml"]
+mnemotrap = ["mapper/rules/*.yaml", "detector/model.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
