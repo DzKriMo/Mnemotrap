@@ -1,44 +1,46 @@
-"""The mapper on a complete lab recording, scored against the attacker's log."""
+"""The mapper on complete lab recordings, scored against the attacker's log."""
 
 from pathlib import Path
 
 import pytest
 
-from mnemotrap.actions import Verb
 from mnemotrap.evaluation.alignment import Alignment, Step, align
 from mnemotrap.inventory import Inventory
-from mnemotrap.mapper.archive import read_archive
+from mnemotrap.mapper.archive import map_archive
 from mnemotrap.mapper.mapper import Mapper
 
-SSH_VERBS = {Verb.REQUEST_ACCESS, Verb.MOVE}
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
-@pytest.fixture(scope="module")
-def alignment(recording: Path, inventory: Inventory) -> Alignment:
-    lines = (recording / "steps.jsonl").read_text(encoding="utf-8").splitlines()
-    steps = [Step.model_validate_json(line) for line in lines]
+def evaluate(name: str, inventory: Inventory) -> tuple[Alignment, Mapper]:
+    folder = FIXTURES / name
+    lines = (folder / "steps.jsonl").read_text(encoding="utf-8").splitlines()
     mapper = Mapper(inventory)
-    events = read_archive(recording / "archives.json.gz")
-    return align(steps, [action for event in events for action in mapper.map(event)])
+    actions = map_archive(mapper, folder / "archives.json.gz")
+    return align([Step.model_validate_json(line) for line in lines], actions), mapper
 
 
-def test_every_ssh_step_is_mapped_correctly(alignment: Alignment) -> None:
-    pairs = [(step, action) for step, action in alignment.pairs if step.verb in SSH_VERBS]
-    assert len(pairs) == 17
-    assert not [step for step in alignment.missed if step.verb in SSH_VERBS]
-    for step, action in pairs:
-        assert (action.verb, action.target, action.status) == (step.verb, step.target, step.status)
-
-
-def test_no_action_without_a_step(alignment: Alignment) -> None:
-    assert alignment.extra == []
-
-
-def test_every_ssh_and_lifecycle_event_is_accounted_for(
-    recording: Path, inventory: Inventory
+@pytest.mark.parametrize("name", ["development", "heldout"])
+def test_verbs_and_targets_are_right_and_nothing_is_invented(
+    name: str, inventory: Inventory
 ) -> None:
-    mapper = Mapper(inventory)
-    for event in read_archive(recording / "archives.json.gz"):
-        mapper.map(event)
-    allowed = {"audit:SYSCALL:mt_exec", "audit:SYSCALL:mt_connect", "audit:SYSCALL:mt_data"}
-    assert set(mapper.coverage.unmapped) <= allowed
+    result, _ = evaluate(name, inventory)
+    assert result.accuracy("verb") == 1
+    assert result.accuracy("target") == 1
+    assert result.extra == []
+
+
+def test_development_set_misses_only_closed_ports_probed_from_outside(
+    inventory: Inventory,
+) -> None:
+    result, mapper = evaluate("development", inventory)
+    assert result.accuracy("status") == 1
+    assert {(step.origin, step.status) for step in result.missed} == {("attacker", "unreachable")}
+    assert mapper.coverage.unmapped.total() == 0
+
+
+def test_heldout_set_stays_at_the_reported_level(inventory: Inventory) -> None:
+    result, mapper = evaluate("heldout", inventory)
+    assert result.missed == []
+    assert result.accuracy("status") >= 40 / 42
+    assert mapper.coverage.rate >= 0.875

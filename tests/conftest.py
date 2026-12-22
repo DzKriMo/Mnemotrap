@@ -6,7 +6,7 @@ from mnemotrap.inventory import Inventory
 from mnemotrap.mapper.mapper import Mapper
 
 ROOT = Path(__file__).resolve().parents[1]
-RECORDING = ROOT / "tests" / "fixtures" / "scripted"
+FIXTURES = ROOT / "tests" / "fixtures"
 
 
 @pytest.fixture(scope="session")
@@ -17,8 +17,3 @@ def inventory() -> Inventory:
 @pytest.fixture
 def mapper(inventory: Inventory) -> Mapper:
     return Mapper(inventory)
-
-
-@pytest.fixture(scope="session")
-def recording() -> Path:
-    return RECORDING
