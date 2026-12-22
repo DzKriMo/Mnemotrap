@@ -17,3 +17,9 @@ id,name,city
 1,Sample Customer A,Oran
 2,Sample Customer B,Tlemcen
 EOF
+write_file /etc/sudoers.d/deploy root:root 0440 <<'EOF'
+deploy ALL=(root) /usr/bin/cat /srv/data/site/*
+EOF
+
+watch_path /opt/backup
+watch_path /srv/data

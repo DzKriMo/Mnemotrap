@@ -4,17 +4,21 @@
 ## (auid is set). System services stay out, which keeps the volume low.
 ## Limit: commands started by a compromised service, without a login, are not
 ## recorded by these rules.
+##
+## Watches on scenario data are added per host in 60-scenario.rules.
 
 -D
 -b 8192
 -f 1
 
-## Commands
--a always,exit -F arch=b64 -S execve,execveat -F auid!=unset -k mt_exec
--a always,exit -F arch=b32 -S execve,execveat -F auid!=unset -k mt_exec
+## Commands that started, and how each process ended. The start record alone
+## says nothing about the outcome: a denied "ls /root" starts normally.
+-a always,exit -F arch=b64 -S execve,execveat -F success=1 -F auid!=unset -k mt_exec
+-a always,exit -F arch=b32 -S execve,execveat -F success=1 -F auid!=unset -k mt_exec
+-a always,exit -F arch=b64 -S exit_group -F auid!=unset -k mt_exit
 
 ## Outbound connections. a2 is the address length: 110 is a Unix socket.
 -a always,exit -F arch=b64 -S connect -F a2!=110 -F auid!=unset -k mt_connect
 
-## Reads and writes on scenario data
--a always,exit -F arch=b64 -F dir=/srv/data -F perm=rwa -F auid!=unset -k mt_data
+## Files and directories the user was not allowed to open, anywhere
+-a always,exit -F arch=b64 -S open,openat -F exit=-EACCES -F auid!=unset -k mt_denied

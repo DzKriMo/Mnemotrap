@@ -12,3 +12,5 @@ Web server deployments run from here.
 Account: deploy@web-01
 Password: Dep1oy-web
 EOF
+
+watch_path /home/intern/notes

@@ -26,7 +26,6 @@ RUN chmod 0755 /usr/local/lib/lab/*.sh /usr/local/lib/lab/roles/*.sh \
     && chmod 0640 /etc/audit/rules.d/*.rules /var/ossec/etc/ossec.conf \
     && chown root:wazuh /var/ossec/etc/ossec.conf \
     && echo "/dev/vda / ext4 defaults,noatime 0 1" > /etc/fstab \
-    && mkdir -p /srv/data \
     && rm -f /etc/ssh/ssh_host_* /etc/audit/rules.d/audit.rules \
     && : > /etc/machine-id \
     && systemctl enable lab-identity.service lab-ready.service ssh auditd rsyslog chrony wazuh-agent \

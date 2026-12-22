@@ -15,3 +15,5 @@ write_file /srv/data/contracts/2026.csv hr:hr 0600 <<'EOF'
 contract,party
 C-01,Sample Supplier
 EOF
+
+watch_path /srv/data

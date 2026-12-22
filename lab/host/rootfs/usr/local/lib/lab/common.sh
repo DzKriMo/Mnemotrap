@@ -13,3 +13,10 @@ write_file() {
     chown "$owner" "$path"
     chmod "$mode" "$path"
 }
+
+# Record every read and write below a path. Runs before auditd loads its rules.
+watch_path() {
+    mkdir -p "$1"
+    echo "-a always,exit -F arch=b64 -F dir=$1 -F perm=rwa -F auid!=unset -k mt_data" \
+        >> /etc/audit/rules.d/60-scenario.rules
+}
