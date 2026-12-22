@@ -1,0 +1,53 @@
+"""The canonical action: what an attacker did, to what, and whether it worked."""
+
+from __future__ import annotations
+
+from enum import StrEnum
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+
+
+class Verb(StrEnum):
+    OBSERVE = "observe"
+    ENUMERATE = "enumerate"
+    INSPECT = "inspect"
+    REQUEST_ACCESS = "request_access"
+    MOVE = "move"
+    COLLECT = "collect"
+    WAIT = "wait"
+
+
+class Status(StrEnum):
+    OK = "ok"
+    DENIED = "denied"
+    NOT_FOUND = "not_found"
+    UNREACHABLE = "unreachable"
+    ERROR = "error"
+
+
+class Action(BaseModel):
+    """One attacker action derived from one raw event.
+
+    `target` is a canonical string such as `ssh://deploy@web-01`. Two actions
+    touch the same object exactly when their targets are equal.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    time: AwareDatetime
+    verb: Verb
+    target: str = Field(pattern=r"^[a-z]+://\S+$")
+    status: Status
+    host: str
+    """Host that recorded the evidence."""
+    origin: str | None = None
+    """Lab host name or address the action came from."""
+    account: str | None = None
+    rule: str
+    """Mapping rule that produced the action."""
+    evidence: str
+    """Fingerprint of the raw event."""
+
+    @property
+    def pair(self) -> tuple[Verb, str]:
+        return self.verb, self.target

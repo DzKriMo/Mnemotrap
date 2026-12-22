@@ -1,0 +1,5 @@
+# Monitored hosts. The attacker machine is deliberately absent.
+hosts:
+  web-01: 10.77.0.11
+  file-01: 10.77.0.12
+  jump-01: 10.77.0.13
