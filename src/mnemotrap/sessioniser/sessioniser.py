@@ -32,6 +32,10 @@ ARRIVAL_WINDOW = timedelta(seconds=1)
 """Longest time from an SSH connection to the server noticing it."""
 ATTEMPT_WINDOW = timedelta(seconds=10)
 """Longest time from an SSH connection to its first login attempt."""
+TOGETHER = timedelta(milliseconds=150)
+"""Connections closer in time than this may arrive in another order."""
+ACCOUNT_WINDOW = timedelta(seconds=15)
+"""How long connections made together wait for something that tells them apart."""
 CLOCK_ERROR = timedelta(milliseconds=50)
 """How far the clocks of two hosts may disagree."""
 CONNECTION_WINDOW = timedelta(minutes=2)
@@ -100,6 +104,7 @@ class Sessioniser:
         """Observations whose link to a session has not arrived yet, and the
         time they were parked."""
         self._departures: list[SshDeparture] = []
+        self._is_finished = False
         """Connections to another host that no login attempt has claimed yet."""
         self._arrived: dict[tuple[str, int], tuple[datetime, Session]] = {}
         """Connections that have been claimed, by host and server process."""
@@ -125,6 +130,7 @@ class Sessioniser:
         yield from self._give_up(self._newest - self._settings.patience)
 
     def flush(self) -> Iterator[tuple[Session, Action]]:
+        self._is_finished = True
         while self._waiting:
             yield from self._process(heapq.heappop(self._waiting).item)
         yield from self._give_up(None)
@@ -147,7 +153,7 @@ class Sessioniser:
             self._opened[item.host, item.process] = item
             self._join_login(item.host, item.process)
         elif isinstance(item, SshDeparture):
-            self._departures.append(item)
+            self._depart(item)
         elif isinstance(item, SshArrival):
             is_inside = item.origin in self._monitored
             if is_inside and not self._claim(item, item.origin, ARRIVAL_WINDOW):
@@ -192,23 +198,53 @@ class Sessioniser:
             return session if is_active else None
         return self._by_account.get((action.host, action.account or ""))
 
+    def _is_overdue(self, sign: Action | SshArrival) -> bool:
+        """Whether to go by the order after all, because no account will come."""
+        return self._is_finished or (
+            self._newest is not None and self._newest - sign.time > ACCOUNT_WINDOW
+        )
+
+    def _depart(self, departure: SshDeparture) -> None:
+        """Remember a departure, or add the account to one that is still open."""
+        if departure.account is None:
+            self._departures.append(departure)
+            return
+        for index, known in enumerate(self._departures):
+            if known == departure.model_copy(update={"account": None}):
+                self._departures[index] = departure
+
     def _claim(self, sign: Action | SshArrival, origin: str, window: timedelta) -> Session | None:
         """The session on the origin host whose SSH client made this connection.
 
         One server process handles one connection. The first sign of it claims
         the oldest open connection between the two hosts, and whatever the same
         process reports later follows. That first sign is the arrival, if the
-        server logs it, which keeps apart even connections made together. With
-        only the login to go by, parallel attackers can be mixed up.
+        server logs it. Connections made together are told apart by the account
+        they ask for. If they ask for the same one, they can be mixed up.
         """
         key = (sign.host, sign.process or 0)
         if (claimed := self._arrived.get(key)) and sign.time - claimed[0] <= CONNECTION_WINDOW:
             return claimed[1]
-        for item in self._departures:
-            if (item.host, item.destination) != (origin, sign.host):
-                continue
-            if not -CLOCK_ERROR <= sign.time - item.time <= window:
-                continue
+        candidates = [
+            item
+            for item in self._departures
+            if (item.host, item.destination) == (origin, sign.host)
+            and -CLOCK_ERROR <= sign.time - item.time <= window
+        ]
+        together = [item for item in candidates if item.time - candidates[0].time <= TOGETHER]
+        accounts = {item.account for item in together}
+        if len(together) > 1 and (len(accounts) > 1 or None in accounts):
+            # Order says nothing about connections made at the same moment, but
+            # these go to different accounts. The login tells which is which.
+            if None in accounts:
+                if not self._is_overdue(sign):
+                    return None
+            elif isinstance(sign, Action):
+                named = [item for item in together if item.account == sign.account]
+                candidates = named or candidates
+            else:
+                return None
+        for item in candidates[:1]:
             session = self._by_login.get((item.host, item.login_session))
             if session:
                 self._departures.remove(item)

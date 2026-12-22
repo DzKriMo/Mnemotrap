@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from itertools import pairwise
 from urllib.parse import quote
 
 from mnemotrap.actions import Action, Evidence, LoginOpened, Observation, SshArrival, SshDeparture
@@ -129,23 +131,35 @@ class Mapper:
         for event, audit in events:
             found += self._departure(event, audit)
             complete = self._processes.add(event.host, event.time, audit, event.evidence)
+            found += self._departure(event, audit, is_ordered=True)
             found += self._decide(complete)
         return found
 
-    def _departure(self, event: RawEvent, audit: AuditEvent) -> list[Observation]:
+    def _departure(
+        self, event: RawEvent, audit: AuditEvent, is_ordered: bool = False
+    ) -> list[Observation]:
         """Reported at once, without waiting for order or for the process.
 
         The login it leads to is about to appear on another host, and this one
         event has everything that is needed to connect the two. If it arrived
         in parts, it is reported as soon as they are joined.
+
+        In its turn it is reported once more, with the account from the command
+        line, which only the start of the process shows.
         """
         key = (event.host, audit.serial)
-        if audit.call is not Call.CONNECT or not audit.peer or key in self._departed:
+        if audit.call is not Call.CONNECT or not audit.peer:
+            return []
+        if key in self._departed and not is_ordered:
             return []
         fields = audit.first("SYSCALL") or {}
         address, port = audit.peer
         if fields.get("exe") != SSH_CLIENT or not port:
             return []
+        account = None
+        if is_ordered:
+            process = self._processes.find(event.host, int(fields["pid"]))
+            account = _ssh_account(process.arguments) if process else ""
         self._departed[key] = None
         if len(self._departed) > REMEMBERED_DEPARTURES:
             self._departed.pop(next(iter(self._departed)))
@@ -155,6 +169,7 @@ class Mapper:
                 host=event.host,
                 login_session=fields["ses"],
                 destination=self._inventory.name_of(address) or address,
+                account=account,
             )
         ]
 
@@ -209,6 +224,16 @@ class Mapper:
                     )
                 )
         return actions
+
+
+def _ssh_account(arguments: tuple[str, ...]) -> str:
+    """The account in `ssh -l account host` or `ssh account@host`, if any."""
+    for option, value in pairwise(arguments):
+        if option == "-l":
+            return value
+    # Options may contain an @ as well, but only after a dash or an equals sign.
+    names = (re.fullmatch(r"([^-=@/][^=@/]*)@[^@/]+", argument) for argument in arguments[1:])
+    return next((name[1] for name in names if name), "")
 
 
 def _target(template: ActionTemplate, host: str, fields: dict[str, str | None]) -> str:

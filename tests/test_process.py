@@ -1,11 +1,12 @@
 """Commands, built from audit events in the layout auditd writes them."""
 
+from dataclasses import replace
 from datetime import timedelta
 from itertools import count
 
 import pytest
 
-from mnemotrap.actions import Action, Status, Verb
+from mnemotrap.actions import Action, SshDeparture, Status, Verb
 from mnemotrap.mapper.event import RawEvent
 from mnemotrap.mapper.mapper import Mapper
 
@@ -39,7 +40,12 @@ class Host:
         )
 
     def start(self, pid: int, second: float, *arguments: str, cwd: str = "/home/u") -> RawEvent:
-        listed = " ".join(f'a{i}="{argument}"' for i, argument in enumerate(arguments))
+        # auditd writes unusual arguments in hexadecimal. Here it keeps an @ from
+        # being taken for the header.
+        listed = " ".join(
+            f"a{i}={argument.encode().hex().upper()}" if "@" in argument else f'a{i}="{argument}"'
+            for i, argument in enumerate(arguments)
+        )
         extra = f' type=EXECVE @ argc={len(arguments)} {listed} type=CWD @ cwd="{cwd}"'
         return self.event(second, self.call(EXEC, pid, extra))
 
@@ -291,3 +297,22 @@ def test_events_after_a_stall_are_still_sorted(mapper: Mapper, host: Host) -> No
     start, read, end = host.start(5, 0, "cat", path), host.open(5, 0.01, path), host.exit(5, 0.02)
     assert mapper.tick(start.time + timedelta(seconds=12)) == []
     assert run(mapper, read, end, start) == [(Verb.COLLECT, f"file://file-01{path}", "ok")]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "account"),
+    [
+        (("ssh", "deploy@10.77.0.11", "ls"), "deploy"),
+        (("ssh", "-o", "ProxyJump=a@b", "-l", "root", "web-01"), "root"),
+        (("ssh", "web-01", "id"), ""),
+    ],
+)
+def test_departures_name_the_account(
+    mapper: Mapper, host: Host, arguments: tuple[str, ...], account: str
+) -> None:
+    found = mapper.map(host.start(5, 0, *arguments))
+    connect = host.connect(5, 0.1, "10.77.0.11", 22, 0)
+    found += mapper.map(replace(connect, message=connect.message.replace("/bin/x", "/bin/ssh")))
+    found += mapper.flush()
+    accounts = [item.account for item in found if isinstance(item, SshDeparture)]
+    assert accounts == [None, account]

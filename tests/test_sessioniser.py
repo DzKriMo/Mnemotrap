@@ -123,6 +123,36 @@ def test_arrivals_decide_when_logins_finish_out_of_order(sessioniser: Sessionise
     assert [a.process for a in second.actions] == [701, 801]
 
 
+def test_connections_made_together_are_told_apart_by_account(sessioniser: Sessioniser) -> None:
+    """The second to leave arrives first and logs in first."""
+
+    def left(second: float, login_session: str, account: str) -> list[SshDeparture]:
+        first = departed(second, "jump-01", login_session, "web-01")
+        return [first, first.model_copy(update={"account": account})]
+
+    def arrived(second: float, process: int) -> SshArrival:
+        return SshArrival(time=at(second), host="web-01", process=process, origin="jump-01")
+
+    def login(second: float, process: int, account: str) -> Action:
+        return attempt(second, "web-01", "jump-01", process).model_copy(update={"account": account})
+
+    first, second = run(
+        sessioniser,
+        attempt(0, "jump-01", ALICE, 700),
+        opened(0.1, "jump-01", 700, "1"),
+        attempt(1, "jump-01", BOB, 701),
+        opened(1.1, "jump-01", 701, "2"),
+        *left(5.000, "1", "deploy01"),
+        *left(5.010, "2", "deploy02"),
+        arrived(5.030, 801),
+        arrived(5.040, 800),
+        login(5.3, 801, "deploy02"),
+        login(5.9, 800, "deploy01"),
+    )
+    assert [a.process for a in first.actions] == [700, 800]
+    assert [a.process for a in second.actions] == [701, 801]
+
+
 def test_several_attempts_on_one_connection(sessioniser: Sessioniser) -> None:
     [session] = run(
         sessioniser,

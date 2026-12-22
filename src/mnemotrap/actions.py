@@ -91,6 +91,9 @@ class SshDeparture(BaseModel):
     login_session: str
     destination: str
     """Host name if the destination is monitored, otherwise its address."""
+    account: str | None = None
+    """Account on the command line, empty if it names none. A departure is first
+    reported without it, as None, and again once the command line is known."""
 
 
 class SshArrival(BaseModel):
