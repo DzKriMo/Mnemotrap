@@ -7,3 +7,4 @@ __pycache__/
 /data/
 lab/agents/KILL
 lab/dashboard/certs/
+lab/manager/api/

@@ -1,0 +1,58 @@
+#!/bin/bash
+# Plants or removes one bait file. Started by the Wazuh agent as an active
+# response, on request of Mnemotrap.
+#
+# This is all Mnemotrap can do on a host through this script: a note with a fixed
+# text, in the notes folder of an existing user. Every argument is checked, and
+# the file is written with the rights of that user, because the folder belongs to
+# somebody who may be the attacker: root would follow a link placed there.
+set -uo pipefail
+
+report() {
+    printf '%s %s mnemotrap-bait[%d]: %s\n' \
+        "$(date +%Y-%m-%dT%H:%M:%S.%6N%:z)" "$(hostname)" "$$" "$*" \
+        >> /var/ossec/logs/active-responses.log
+}
+
+read -r message
+mapfile -t arguments < <(jq -r '.parameters.extra_args[]' <<< "$message")
+action=${arguments[0]:-} id=${arguments[1]:-} account=${arguments[2]:-} password=${arguments[3]:-}
+
+[[ "$id" =~ ^[0-9a-f]{6}$ ]] || exit 2
+fail() {
+    report "failed $id $*"
+    exit 1
+}
+[[ "$account" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || fail "unexpected account"
+IFS=: read -r _ _ uid gid _ home _ < <(getent passwd "$account") || fail "no such account"
+[[ "$home" == "/home/$account" && "$uid" -ge 1000 ]] || fail "not an ordinary account"
+
+folder="$home/notes"
+file="$folder/vault-access-$id.txt"
+rule=(always,exit -F arch=b64 -F "path=$file" -F perm=r -F auid!=unset -k mt_data)
+as_user() { setpriv --reuid "$uid" --regid "$gid" --clear-groups "$@"; }
+
+case "$action" in
+    plant)
+        [[ "$password" =~ ^[A-Za-z0-9]{16}$ ]] || fail "unexpected password"
+        as_user mkdir -p "$folder" || fail "cannot create the folder"
+        # noclobber: neither overwrite a file nor follow a link.
+        printf 'Off-site copies are on vault-01.\nAccount: backup-%s@vault-01\nPassword: %s\n' \
+            "$id" "$password" \
+            | as_user bash -c 'umask 077; set -o noclobber; cat > "$1"' _ "$file" \
+            || fail "cannot write the file"
+        # A note from today would stand out next to the others.
+        as_user touch --no-dereference --date "$((20 + RANDOM % 60)) days ago" "$file"
+        auditctl -a "${rule[@]}" 2> /dev/null || fail "cannot watch the file"
+        report "planted $id"
+        ;;
+    remove)
+        auditctl -d "${rule[@]}" 2> /dev/null
+        as_user rm -f "$file" || fail "cannot remove the file"
+        as_user rmdir --ignore-fail-on-non-empty "$folder" 2> /dev/null
+        report "removed $id"
+        ;;
+    *)
+        fail "unexpected action"
+        ;;
+esac

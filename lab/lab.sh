@@ -36,6 +36,18 @@ wait_for_agents() {
     return 1
 }
 
+# Mnemotrap's account for the Wazuh API, and the certificate to recognise it by.
+create_api_user() {
+    local account
+    account=$(docker compose exec -T wazuh /var/ossec/framework/python/bin/python3 - \
+        < manager/api_user.py)
+    [[ -z "$account" ]] && return
+    mkdir -p manager/api
+    echo "$account" > manager/api/account.json
+    docker compose exec -T wazuh cat /var/ossec/api/configuration/ssl/server.crt \
+        > manager/api/server.crt
+}
+
 case "${1:-}" in
     prepare)
         prepare
@@ -49,6 +61,7 @@ case "${1:-}" in
         fi
         docker compose "${files[@]}" up --detach --build --wait
         wait_for_agents
+        create_api_user
         ;;
     attack)
         docker compose exec -T attacker python attacks.py "${2:?attack name}"
