@@ -3,9 +3,20 @@
 version: 1
 source: audit
 rules:
+  # The verdicts of sudo (USER_CMD) and su (USER_AUTH) are not matched here.
+  # They become actions together with the process they belong to.
   - id: audit-authentication
-    match: '^type=(?:USER_(?!CMD)\w+|CRED_\w+) .*exe="/usr/(?:sbin/sshd|bin/sudo|bin/su)"'
-    ignore: repeats the authentication log
+    match: '^type=(?:USER_(?!CMD)\w+|CRED_\w+) .*exe="/usr/(?:sbin/sshd|bin/sudo)"'
+    ignore: repeats the authentication log or the verdict
+
+  - id: audit-su-details
+    match: '^type=(?:USER_(?!AUTH)\w+|CRED_\w+) .*exe="/usr/bin/su"'
+    ignore: repeats the verdict
+
+  # auid is unset: a system service did it, not somebody who logged in.
+  - id: audit-accounts-by-system
+    match: '^type=(?:ADD_USER|ADD_GROUP|DEL_USER|DEL_GROUP|USER_CHAUTHTOK|USER_MGMT|GRP_MGMT) .*\bauid=4294967295\b'
+    ignore: account changes outside any login
 
   - id: audit-host-lifecycle
     match: '^type=(?:SERVICE_START|SERVICE_STOP|SYSTEM_BOOT|SYSTEM_RUNLEVEL|SYSTEM_SHUTDOWN|DAEMON_START|DAEMON_END|CONFIG_CHANGE) '

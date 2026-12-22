@@ -96,8 +96,8 @@ class AuditEvent:
 
     @property
     def granted(self) -> tuple[int, bool] | None:
-        """For a sudo verdict: the process number of sudo and the outcome."""
-        fields = self.first("USER_CMD")
+        """For a verdict of sudo or su: its process number and the outcome."""
+        fields = self.first("USER_CMD") or self.first("USER_AUTH")
         return (int(fields["pid"]), "res=success" in fields["msg"]) if fields else None
 
     @property

@@ -93,14 +93,20 @@ def test_late_events_are_put_back_in_order(mapper: Mapper, host: Host) -> None:
         (("sudo", "-u", "hr", "id"), "success", ("sudo://hr@file-01", "ok")),
         (("sudo", "id", "-u", "hr"), "success", ("sudo://root@file-01", "ok")),
         (("sudo", "-l"), None, ("sudo://root@file-01", "denied")),
+        (("su", "-c", "id", "hr"), "failed", ("su://hr@file-01", "denied")),
+        (("su", "-", "hr"), "success", ("su://hr@file-01", "ok")),
+        (("su",), "success", ("su://root@file-01", "ok")),
     ],
 )
-def test_sudo_uses_the_audit_verdict(
+def test_elevation_uses_the_audit_verdict(
     mapper: Mapper, host: Host, arguments: tuple[str, ...], verdict: str | None, expected
 ) -> None:
     events = [host.start(5, 0, *arguments)]
     if verdict:
-        message = f"type=USER_CMD @ pid=5 uid=1000 ses=3 msg='cmd=\"id\" res={verdict}'"
+        program = arguments[0]
+        kind = "USER_CMD" if program == "sudo" else "USER_AUTH"
+        exe = f'exe="/usr/bin/{program}"'
+        message = f"type={kind} @ pid=5 uid=1000 ses=3 msg='op=x {exe} res={verdict}'"
         events.append(host.event(0.01, message))
     events.append(host.exit(5, 0.02, 1))
     assert run(mapper, *events) == [(Verb.REQUEST_ACCESS, *expected)]

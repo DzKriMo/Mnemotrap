@@ -13,8 +13,11 @@ version: 1
 # Commands the system runs by itself at login, recognised by an ancestor.
 session_setup: '^/usr/bin/env -i PATH=\S+ run-parts --lsbsysinit /etc/update-motd\.d'
 
-# The audit log records whether each sudo call was granted.
-elevation: {programs: [sudo], user_options: [-u, --user], target: 'sudo://{user}@{host}'}
+# Programs that switch the user. The audit log has a verdict for every call.
+# sudo names the user in an option, su as its first plain argument.
+elevations:
+  - {program: sudo, user_options: [-u, --user], target: 'sudo://{user}@{host}'}
+  - {program: su, value_options: [-c, --command, -s, --shell, -g, --group, -w], target: 'su://{user}@{host}'}
 
 connections:
   # Distinct ports on one host, in one process, that make it a scan.
@@ -60,10 +63,6 @@ commands:
   - id: cmd-ssh-client
     programs: [ssh, scp, sftp, rsync, sftp-server]
     ignore: logins are reported by the destination, file access by the opens
-
-  - id: cmd-su
-    programs: [su]
-    ignore: reported in the authentication log
 
   - id: cmd-wrapper
     programs: [bash, sh, dash, sshpass, nohup, timeout, xargs, run-parts, sleep]

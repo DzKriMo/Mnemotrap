@@ -89,16 +89,24 @@ class ConnectionRules(_Strict):
 
 
 class Elevation(_Strict):
-    programs: frozenset[str]
-    user_options: tuple[str, ...]
+    program: str
     target: str
+    user_options: tuple[str, ...] = ()
+    """Options that name the user. Without them it is the first plain argument."""
+    value_options: tuple[str, ...] = ()
+    """Other options followed by a separate value."""
 
     def user(self, process: Process) -> str:
-        """The account asked for. Options after the command belong to it."""
+        """The account asked for, root by default."""
         arguments = iter(process.arguments[1:])
         for argument in arguments:
-            if not argument.startswith("-"):
-                break
+            if not argument.startswith("-") or argument == "-":
+                if self.user_options:
+                    break  # the command, whose options are its own
+                if argument != "-":
+                    return argument
+            if argument in self.value_options:
+                next(arguments, None)
             for option in self.user_options:
                 if argument == option:
                     return next(arguments, "root")
@@ -110,7 +118,7 @@ class Elevation(_Strict):
 class CommandRules(_Strict):
     version: int
     session_setup: re.Pattern[str]
-    elevation: Elevation
+    elevations: tuple[Elevation, ...]
     connections: ConnectionRules
     known_files: tuple[KnownFiles, ...]
     commands: tuple[CommandRule, ...]
@@ -144,10 +152,9 @@ class CommandMapper:
     def map(self, process: Process) -> Verdict:
         if self._is_session_setup(process):
             return Verdict(ignored="session-setup")
-        if process.program in self._rules.elevation.programs:
-            if process.is_continued:
-                return Verdict(ignored="continued-process")
-            return Verdict((self._elevation(process),))
+        for elevation in self._rules.elevations:
+            if process.program == elevation.program:
+                return self._elevation(process, elevation)
         rule = next((rule for rule in self._rules.commands if rule.fits(process)), None)
         findings = [*self._files_read(process)]
         if not self.is_ssh_client(process):
@@ -179,18 +186,22 @@ class CommandMapper:
             for ancestor in process.ancestry
         )
 
-    def _elevation(self, process: Process) -> Finding:
-        granted = process.granted if process.granted is not None else not process.exit_code
-        return Finding(
+    @staticmethod
+    def _elevation(process: Process, elevation: Elevation) -> Verdict:
+        if process.is_continued or (process.granted is not None and not process.is_verdict):
+            return Verdict(ignored="elevation-already-reported")
+        granted = process.granted if process.is_verdict else not process.exit_code
+        finding = Finding(
             rule="elevation",
             time=process.started,
             verb=Verb.REQUEST_ACCESS,
-            target=self._rules.elevation.target.format(
-                user=_escape(self._rules.elevation.user(process)), host=process.host
+            target=elevation.target.format(
+                user=_escape(elevation.user(process)), host=process.host
             ),
             status=Status.OK if granted else Status.DENIED,
             evidence=process.evidence,
         )
+        return Verdict((finding,))
 
     def _reader(self, process: Process) -> Reader | None:
         return next((r for r in self._rules.readers if process.program in r.programs), None)

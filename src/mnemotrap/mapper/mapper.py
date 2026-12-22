@@ -18,7 +18,7 @@ from mnemotrap.mapper.reorder import ReorderBuffer
 from mnemotrap.mapper.rules import ActionTemplate, Rule, load_command_rules, load_rule_files
 
 PROCESS_RECORDS = frozenset(
-    {"SYSCALL", "EXECVE", "CWD", "PATH", "PROCTITLE", "SOCKADDR", "USER_CMD"}
+    {"SYSCALL", "EXECVE", "CWD", "PATH", "PROCTITLE", "SOCKADDR", "USER_CMD", "USER_AUTH"}
 )
 
 

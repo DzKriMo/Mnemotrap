@@ -1,14 +1,12 @@
+# The lines name both accounts but not the login they were made from. The audit
+# verdict does, so that is what becomes an action (see commands.yaml).
 version: 1
 source: su
 rules:
-  - id: su-refused
-    match: '^FAILED SU \(to (?P<user>\S+)\) (?P<account>\S+) on '
-    action: {verb: request_access, target: 'su://{user}@{host}', status: denied}
-
-  - id: su-allowed
-    match: '^\(to (?P<user>\S+)\) (?P<account>\S+) on '
-    action: {verb: request_access, target: 'su://{user}@{host}', status: ok}
+  - id: su-summary
+    match: '^(?:FAILED SU )?\(to \S+\) \S+ on '
+    ignore: repeats the audit verdict
 
   - id: su-details
     match: '^pam_\w+\(su(?:-l)?:\w+\): '
-    ignore: repeats the su summary line
+    ignore: repeats the audit verdict

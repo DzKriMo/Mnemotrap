@@ -59,7 +59,9 @@ class Process:
     connections: list[Connection] = field(default_factory=list)
     exit_code: int | None = None
     granted: bool | None = None
-    """For sudo: whether it allowed the request."""
+    """For sudo and su: whether the request was allowed."""
+    is_verdict: bool = False
+    """Set on the copy that reports `granted`."""
     released: bool = False
     is_continued: bool = False
     """Set on later activity of a process that was already released."""
@@ -90,8 +92,11 @@ class ProcessTracker:
         complete = self.expire(host, time)
         if event.granted:
             pid, granted = event.granted
-            if process := self._processes.get((host, pid)):
+            process = self._processes.get((host, pid))
+            if process and process.granted is None:
+                # Known now, although su or sudo may run on for hours.
                 process.granted = granted
+                complete.append(replace(process, evidence=evidence, is_verdict=True))
             return complete
         if event.call is None:
             return complete
