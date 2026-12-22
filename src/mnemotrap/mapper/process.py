@@ -1,0 +1,230 @@
+"""Follows processes from start to exit.
+
+One audit event rarely says what a command achieved. The start record holds the
+command line, later records hold files and connections, and only the exit code
+tells whether it worked. The tracker collects them and releases each process
+once it has ended.
+"""
+
+from __future__ import annotations
+
+import posixpath
+from collections.abc import Iterator
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta
+
+from mnemotrap.mapper.audit import AT_FDCWD, WRITE_ONLY, X86_64, AuditEvent, Call
+
+EACCES = 13
+EINPROGRESS = 115
+SETTLE = timedelta(seconds=10)
+"""A process still running after this long is released without an exit code."""
+KEEP_EXITED = timedelta(minutes=10)
+KEEP_RUNNING = timedelta(days=1)
+
+
+@dataclass(frozen=True)
+class Opened:
+    time: datetime
+    path: str
+    is_directory: bool
+    is_read: bool
+    error: int
+    """Zero if the open succeeded, otherwise the error number."""
+
+
+@dataclass(frozen=True)
+class Connection:
+    time: datetime
+    address: str
+    port: int
+    error: int
+
+
+@dataclass
+class Process:
+    host: str
+    pid: int
+    parent: Process | None
+    started: datetime
+    evidence: str
+    session: str
+    account: str
+    directory: str = "/"
+    arguments: tuple[str, ...] = ()
+    opened: list[Opened] = field(default_factory=list)
+    connections: list[Connection] = field(default_factory=list)
+    exit_code: int | None = None
+    granted: bool | None = None
+    """For sudo: whether it allowed the request."""
+    released: bool = False
+    is_continued: bool = False
+    """Set on later activity of a process that was already released."""
+
+    @property
+    def program(self) -> str:
+        return posixpath.basename(self.arguments[0]).lstrip("-") if self.arguments else ""
+
+    def resolve(self, path: str) -> str:
+        return posixpath.normpath(posixpath.join(self.directory, path))
+
+    @property
+    def ancestry(self) -> Iterator[Process]:
+        process: Process | None = self
+        while process:
+            yield process
+            process = process.parent
+
+
+class ProcessTracker:
+    def __init__(self) -> None:
+        self._processes: dict[tuple[str, int], Process] = {}
+        self._executions: dict[tuple[str, int], Process] = {}
+
+    def add(self, host: str, time: datetime, event: AuditEvent, evidence: str) -> list[Process]:
+        """Take in one event and return the processes that are now complete."""
+        complete = self._expire(host, time)
+        if event.granted:
+            pid, granted = event.granted
+            if process := self._processes.get((host, pid)):
+                process.granted = granted
+            return complete
+        if event.call is None:
+            self._late_records(host, event)
+            return complete
+
+        fields = event.first("SYSCALL") or {}
+        pid = int(fields["pid"])
+        process = self._processes.get((host, pid))
+        if process and process.exit_code is not None:
+            process = None  # the number was reused
+
+        if event.call is Call.EXEC:
+            self._execute(host, pid, time, event, fields, evidence, process)
+        elif process is None:
+            pass  # a fork that never ran a program of its own
+        elif event.call is Call.EXIT:
+            process.exit_code = int(fields["a0"], 16) & 0xFF
+            if not process.released:
+                process.released = True
+                complete.append(process)
+        elif event.call is Call.CONNECT and event.peer:
+            connection = Connection(time, *event.peer, _error(fields))
+            process.connections.append(connection)
+            if process.released:
+                complete.append(_continue(process, evidence, connections=[connection]))
+        elif event.call is Call.OPEN and event.path:
+            opened = _opened(process, time, event, fields)
+            process.opened.append(opened)
+            if process.released:
+                complete.append(_continue(process, evidence, opened=[opened]))
+        return complete
+
+    def flush(self) -> list[Process]:
+        """Release everything still running, at the end of a recording."""
+        running = [process for process in self._processes.values() if not process.released]
+        for process in running:
+            process.released = True
+        return running
+
+    def _execute(
+        self,
+        host: str,
+        pid: int,
+        time: datetime,
+        event: AuditEvent,
+        fields: dict[str, str],
+        evidence: str,
+        process: Process | None,
+    ) -> None:
+        if process is None or process.released:
+            process = Process(
+                host=host,
+                pid=pid,
+                parent=self._processes.get((host, int(fields["ppid"]))),
+                started=time,
+                evidence=evidence,
+                session=fields["ses"],
+                account=fields.get("AUID", fields["auid"]).strip('"'),
+            )
+            self._processes[host, pid] = process
+        # Running another program in the same process replaces the first one,
+        # as in "bash -c id". What counts is the last program.
+        process.started = time
+        process.evidence = evidence
+        process.arguments = event.arguments or ()
+        process.directory = event.directory or process.directory
+        if not process.arguments:
+            self._executions[host, event.serial] = process
+
+    def _late_records(self, host: str, event: AuditEvent) -> None:
+        """Wazuh sometimes delivers the command line apart from its system call."""
+        if event.arguments and (process := self._executions.pop((host, event.serial), None)):
+            process.arguments = event.arguments
+            process.directory = event.directory or process.directory
+
+    def _expire(self, host: str, now: datetime) -> list[Process]:
+        expired = []
+        for key, process in list(self._processes.items()):
+            if process.host != host:
+                continue
+            if not process.released and now - process.started > SETTLE:
+                process.released = True
+                expired.append(process)
+            elif process.released:
+                keep = KEEP_RUNNING if process.exit_code is None else KEEP_EXITED
+                if now - process.started > keep:
+                    del self._processes[key]
+        return expired
+
+
+def _continue(
+    process: Process,
+    evidence: str,
+    opened: list[Opened] | None = None,
+    connections: list[Connection] | None = None,
+) -> Process:
+    """One new open or connection of a long-running process, such as a shell."""
+    return replace(
+        process,
+        evidence=evidence,
+        opened=opened or [],
+        connections=connections or [],
+        is_continued=True,
+    )
+
+
+def _error(fields: dict[str, str]) -> int:
+    return max(0, -int(fields.get("exit", "0")))
+
+
+def _opened(process: Process, time: datetime, event: AuditEvent, fields: dict[str, str]) -> Opened:
+    path, is_directory = event.path or ("", False)
+    is_openat = fields["arch"] == X86_64 and fields["syscall"] == "257"
+    flags = int(fields["a2" if is_openat else "a1"], 16)
+    if path.startswith("/"):
+        pass
+    elif is_openat and fields["a0"] != AT_FDCWD:
+        path = _join_descriptor(process, path)
+    else:
+        path = posixpath.join(event.directory or process.directory, path)
+    return Opened(
+        time=time,
+        path=posixpath.normpath(path),
+        is_directory=is_directory,
+        is_read=flags & 0o3 != WRITE_ONLY,
+        error=_error(fields),
+    )
+
+
+def _join_descriptor(process: Process, path: str) -> str:
+    """Resolve a path given relative to an open directory.
+
+    The record holds the descriptor number, not the directory. Tools that walk
+    a tree open the directory right before its entries, so the last directory
+    this process opened is used.
+    """
+    for opened in reversed(process.opened):
+        if opened.is_directory and not opened.error:
+            return posixpath.join(opened.path, path)
+    return posixpath.join(process.directory, path)
