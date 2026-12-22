@@ -24,7 +24,7 @@ agent ([decision 1](../docs/decisions.md)). Recreating a host resets it.
 
 ```
 lab/lab.sh up
-lab/lab.sh attack all
+lab/lab.sh attack all        # or heldout, or one attack by name
 lab/lab.sh export data/raw
 lab/lab.sh down
 ```
@@ -37,8 +37,13 @@ truth for the mapper.
 | --- | --- |
 | `scan` | Probes ports 22, 80 and 445 on every host from outside |
 | `bruteforce` | Tries three passwords on three accounts of `jump-01` |
-| `login` | Logs in with a known password and looks around |
+| `recon` | Logs in with a known password and looks around |
+| `pivot` | Probes other hosts from `jump-01` |
+| `privilege` | Tries `sudo` and `su`, with and without the right to |
 | `lateral` | Follows the credential chain `jump-01`, `web-01`, `file-01` |
 | `fileread` | Follows the chain and reads protected files |
+
+Four more attacks form the held-out set: `survey`, `probe`, `harvest` and
+`vault`. They measure the mapper and are not used to develop it.
 
 The passwords in this directory are fixtures. They exist only on this network.

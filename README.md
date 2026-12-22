@@ -20,8 +20,7 @@ choices made so far.
 | Component | State |
 | --- | --- |
 | [Isolated lab](lab/README.md) with Wazuh and three Linux hosts | working |
-| Event mapper: SSH logins and movement between hosts | working |
-| Event mapper: commands, connections and file access | next |
+| [Event mapper](docs/mapping-accuracy.md): all verbs except `wait` | working |
 | Sessioniser, detector, policy, deception, dashboard | planned |
 
 ## Measuring the mapper
