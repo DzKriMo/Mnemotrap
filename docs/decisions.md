@@ -149,3 +149,52 @@ A refused connection leaves no trace on the target host: no process handles it
 and auditd does not see it. Only probes that reach an open port, or that start
 on a monitored host, are mapped. Seeing the rest needs a network sensor, which
 is outside version 1. The mapping report counts these steps as missed.
+
+## 12. Audit events are joined from their parts
+
+2026-12-22
+
+When processes run at the same time, the kernel interleaves their audit records
+and the Wazuh agent, which groups neighbouring lines, cuts single events into
+several. The command line, the path or the peer address then arrives as a
+separate event. With six parallel attackers this hid the evidence of nine steps
+out of 206. The buffer of decision 9 now also joins events with the same host
+and serial number.
+
+## 13. Sessions follow logins, not only addresses
+
+2026-12-22
+
+A session starts with the address an attacker comes from. When a login
+succeeds, the audit session number identifies everything that runs in it, on
+every account the attacker switches to with sudo. An SSH connection that leaves
+a session and the login it causes on the next host are matched by time and
+order, so a chain over several hosts stays one session, even when two attackers
+use the same accounts at the same moment.
+
+Consequences:
+
+- Attackers behind one address are one session until they log in. This is
+  accepted: splitting by account would cut a password sweep into pieces.
+- An address that is silent for 30 minutes starts a new session. A login keeps
+  its session however long it pauses. The value will be tuned on lab data.
+- A command from a login that Mnemotrap did not see starts its own session.
+
+A pause of 60 seconds or more inside a session is recorded as `wait`, but not
+given to the detector. In the paper waiting is a choice of the agent. Here it is
+only silence, and since every pause has the same target, a slow human would seem
+to repeat themselves.
+
+## 14. The detector is ported unchanged and its limits are reported
+
+2026-12-22
+
+The streaming detector gives the same features and scores as the paper's code on
+all 1,600 test episodes, for the whole episode and for the first 25 actions. It
+uses the coefficients fitted on the 720 development episodes, on whole episodes.
+
+On real telemetry it also inherits what the model never saw. Endless password
+guessing against one account scores 0.99 although it needs no memory:
+`repeat_ok` counts only repetitions of something that succeeded, and nothing
+did. The model is kept as published, and this is measured in the evaluation. See
+`docs/detector-first-look.md`.

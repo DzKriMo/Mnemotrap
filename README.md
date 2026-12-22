@@ -21,7 +21,9 @@ choices made so far.
 | --- | --- |
 | [Isolated lab](lab/README.md) with Wazuh and three Linux hosts | working |
 | [Event mapper](docs/mapping-accuracy.md): all verbs except `wait` | working |
-| Sessioniser, detector, policy, deception, dashboard | planned |
+| Sessioniser: follows one attacker across hosts | working |
+| [Detector](docs/detector-first-look.md): MEMTRACE as a streaming service | working, not calibrated |
+| Policy, deception, dashboard | planned |
 
 ## Measuring the mapper
 
@@ -35,6 +37,15 @@ lab/lab.sh export data/raw
 python -m mnemotrap.evaluation data/raw/archives.json data/raw/steps.jsonl \
     --inventory lab/inventory.yaml
 ```
+
+## Scoring a recording
+
+```
+python -m mnemotrap.pipeline tests/fixtures/parallel/archives.json.gz \
+    --inventory lab/inventory.yaml
+```
+
+prints every attacker session, ranked by score, with the features behind it.
 
 ## Development
 

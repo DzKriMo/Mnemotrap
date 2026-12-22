@@ -50,14 +50,22 @@ in advance.
 The probe itself was mapped from the host that ran it. The rules were left
 unchanged to keep this measurement valid.
 
+## Overlapping attackers
+
+A later recording with six attackers at once (206 steps) first lost the evidence
+of nine steps. Records of parallel processes interleave in the audit log, and
+Wazuh then cuts one event into several. After the mapper learned to join the
+parts (decision 12), all 206 steps were found with the right verb, target and
+status. This recording was used to find the fault, so it is not a held-out
+result.
+
 ## Limits
 
 - The same person wrote the rules and both sets of attacks. People and AI agents
   will use commands that neither set contains.
 - All sessions are non-interactive. Interactive shells run extra commands at
   login that are not covered yet.
-- `wait` is not mapped. It depends on pauses within a session and belongs to the
-  sessioniser.
+- `wait` is derived by the sessioniser from pauses and is not measured here.
 
 ## Reproduce
 
