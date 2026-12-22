@@ -81,3 +81,71 @@ session.
 
 Wazuh event ids are not unique. Events read in the same batch share one. The
 mapper identifies a raw event by a hash of the host name and the full line.
+
+## 7. Commands are decided when their process ends
+
+2026-12-22
+
+The audit record of a command only says that it started. `ls /root` as an
+ordinary user, `cat` on a missing file and `nc` to a closed port all start
+successfully. The outcome is in later records: a denied open, a connection, the
+exit code.
+
+The sensor therefore also records process exits and denied opens, and the mapper
+follows each process from start to exit before it decides. An action keeps the
+time at which it happened, but is published when its process ends, or after ten
+seconds for processes that keep running.
+
+What a process did has priority over its name. Any program that reads a file
+below a sensitive path gives a `collect`, and any outbound connection gives an
+`inspect`, including shell redirections and interpreters.
+
+Known limits: a process still running after ten seconds has no exit code yet
+and is assumed to have succeeded, and shell built-ins that touch neither a
+sensitive file nor the network leave no trace.
+
+## 8. Targets name the information asked for
+
+2026-12-22
+
+In the simulated range of the paper, `observe` and `enumerate` have no target,
+so any second use is a repetition. On a real host that would make `whoami`
+followed by `uname` a repeated action, and every careful operator would look
+forgetful.
+
+Targets on real hosts name the question: `host://web-01/identity` for `whoami`
+and `id`, `host://web-01/system` for `uname` and `/etc/os-release`,
+`host://web-01/accounts` for `getent passwd` and `/etc/passwd`. Listing files
+targets the directory. Asking the same question in another way is still a
+repetition.
+
+This departs from the paper, so the detector's thresholds cannot be carried
+over without recalibration, which the specification already plans.
+
+## 9. Audit events are put back in order
+
+2026-12-22
+
+Wazuh analyses events in several threads and archives them slightly out of
+order. In the first recording 29 of 577 audit events arrived late, by up to
+0.45 seconds, so that a file was sometimes read before its process had started.
+The mapper holds audit events for one second and sorts them by time and serial
+number. This adds one second to the detection delay, against a target of five.
+
+## 10. The audit verdict decides for sudo
+
+2026-12-22
+
+`sudo -n` writes nothing to the authentication log when the user is not in the
+sudoers file. Automated attackers use exactly that form because it never waits
+for a password. The audit log has a `USER_CMD` record with a verdict for every
+call, so sudo is mapped from there and its log lines are ignored as repetitions.
+
+## 11. Probes from outside to closed ports are not visible
+
+2026-12-22
+
+A refused connection leaves no trace on the target host: no process handles it
+and auditd does not see it. Only probes that reach an open port, or that start
+on a monitored host, are mapped. Seeing the rest needs a network sensor, which
+is outside version 1. The mapping report counts these steps as missed.
