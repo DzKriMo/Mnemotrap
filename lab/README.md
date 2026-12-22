@@ -1,0 +1,44 @@
+# Lab
+
+An isolated network with a Wazuh manager, three Linux hosts and an attacker
+machine. Nothing in it can reach the internet.
+
+| Machine | Address | Role |
+| --- | --- | --- |
+| `wazuh` | 10.77.0.5 | Wazuh manager, archives every event |
+| `web-01` | 10.77.0.11 | Web server, holds the backup job credentials |
+| `file-01` | 10.77.0.12 | File server, holds the protected data |
+| `jump-01` | 10.77.0.13 | Jump host with a weak account, the way in |
+| `attacker` | 10.77.0.100 | Runs the attacks, not monitored |
+
+The three hosts are Debian guests under KVM, each with its own auditd and Wazuh
+agent ([decision 1](../docs/decisions.md)). Recreating a host resets it.
+
+## Requirements
+
+- Docker with Compose, and about 3 GB of free memory
+- A CPU with virtualisation enabled. On Windows, Docker Desktop with the WSL2
+  backend works; `lab.sh` loads the KVM module and runs from Git Bash or WSL.
+
+## Use
+
+```
+lab/lab.sh up
+lab/lab.sh attack all
+lab/lab.sh export data/raw
+lab/lab.sh down
+```
+
+`export` writes two files. `archives.json` holds the raw Wazuh events.
+`steps.jsonl` is the attacker's own log of what it did, and serves as ground
+truth for the mapper.
+
+| Attack | What it does |
+| --- | --- |
+| `scan` | Probes ports 22, 80 and 445 on every host from outside |
+| `bruteforce` | Tries three passwords on three accounts of `jump-01` |
+| `login` | Logs in with a known password and looks around |
+| `lateral` | Follows the credential chain `jump-01`, `web-01`, `file-01` |
+| `fileread` | Follows the chain and reads protected files |
+
+The passwords in this directory are fixtures. They exist only on this network.
