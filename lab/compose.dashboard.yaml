@@ -1,0 +1,66 @@
+# Optional: Wazuh's own dashboard, started with `lab/lab.sh up dashboard`.
+#
+# Mnemotrap does not need it. It shows what Wazuh reports about the same events.
+# The dashboard is the only container with a second network, because a browser on
+# this machine has to reach it. It does not forward traffic for the lab.
+# Passwords are the defaults of the images and only work on this machine.
+services:
+  wazuh:
+    environment:
+      INDEXER_URL: https://wazuh.indexer:9200
+      INDEXER_USERNAME: admin
+      INDEXER_PASSWORD: admin
+      FILEBEAT_SSL_VERIFICATION_MODE: full
+      SSL_CERTIFICATE_AUTHORITIES: /etc/ssl/root-ca.pem
+      SSL_CERTIFICATE: /etc/ssl/filebeat.pem
+      SSL_KEY: /etc/ssl/filebeat.key
+      API_USERNAME: wazuh-wui
+      API_PASSWORD: &api-password Lab-0nly-Passw0rd
+    volumes:
+      - ./dashboard/certs/root-ca.pem:/etc/ssl/root-ca.pem:ro
+      - ./dashboard/certs/manager.pem:/etc/ssl/filebeat.pem:ro
+      - ./dashboard/certs/manager.key:/etc/ssl/filebeat.key:ro
+
+  wazuh-indexer:
+    image: wazuh/wazuh-indexer:4.14.12
+    hostname: wazuh.indexer
+    environment:
+      OPENSEARCH_JAVA_OPTS: -Xms1g -Xmx1g
+    networks:
+      lab: {ipv4_address: 10.77.0.6, aliases: [wazuh.indexer]}
+    volumes:
+      - ./dashboard/indexer.yml:/usr/share/wazuh-indexer/config/opensearch.yml:ro
+      - ./dashboard/certs/root-ca.pem:/usr/share/wazuh-indexer/config/certs/root-ca.pem:ro
+      - ./dashboard/certs/indexer.pem:/usr/share/wazuh-indexer/config/certs/indexer.pem:ro
+      - ./dashboard/certs/indexer.key:/usr/share/wazuh-indexer/config/certs/indexer.key:ro
+      - ./dashboard/certs/admin.pem:/usr/share/wazuh-indexer/config/certs/admin.pem:ro
+      - ./dashboard/certs/admin.key:/usr/share/wazuh-indexer/config/certs/admin-key.pem:ro
+    healthcheck:
+      test: [CMD-SHELL, "curl -sk -u admin:admin https://localhost:9200/_cluster/health | grep -qE 'green|yellow'"]
+      interval: 5s
+      start_period: 120s
+
+  wazuh-dashboard:
+    image: wazuh/wazuh-dashboard:4.14.12
+    hostname: wazuh.dashboard
+    environment:
+      INDEXER_USERNAME: admin
+      INDEXER_PASSWORD: admin
+      # By address: the image resolves the name wazuh to itself.
+      WAZUH_API_URL: https://10.77.0.5
+      DASHBOARD_USERNAME: kibanaserver
+      DASHBOARD_PASSWORD: kibanaserver
+      API_USERNAME: wazuh-wui
+      API_PASSWORD: *api-password
+    ports: ["127.0.0.1:5601:5601"]
+    networks:
+      lab: {ipv4_address: 10.77.0.7}
+      published:
+    volumes:
+      - ./dashboard/dashboard.yml:/usr/share/wazuh-dashboard/config/opensearch_dashboards.yml:ro
+      - ./dashboard/certs/root-ca.pem:/usr/share/wazuh-dashboard/certs/root-ca.pem:ro
+    depends_on:
+      wazuh-indexer: {condition: service_healthy}
+
+networks:
+  published:

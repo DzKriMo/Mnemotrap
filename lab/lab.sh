@@ -1,7 +1,8 @@
 #!/bin/bash
 # Lab control.
 #
-#   lab/lab.sh up              start the lab and wait until every host is ready
+#   lab/lab.sh up [dashboard]  start the lab and wait until every host is ready,
+#                              with Wazuh's own dashboard if asked for
 #   lab/lab.sh attack NAME     run a scripted attack (or "all")
 #   lab/lab.sh exec HOST CMD   run a command on a lab host, out of band
 #   lab/lab.sh export DIR      copy the raw archive and the attacker log to DIR
@@ -41,7 +42,12 @@ case "${1:-}" in
         ;;
     up)
         prepare
-        docker compose up --detach --build --wait
+        files=(-f compose.yaml)
+        if [[ "${2:-}" == dashboard ]]; then
+            dashboard/certs.sh
+            files+=(-f compose.dashboard.yaml)
+        fi
+        docker compose "${files[@]}" up --detach --build --wait
         wait_for_agents
         ;;
     attack)
@@ -62,10 +68,10 @@ case "${1:-}" in
         wc -l "$directory"/*.json*
         ;;
     down)
-        docker compose down --volumes
+        docker compose -f compose.yaml -f compose.dashboard.yaml down --volumes
         ;;
     *)
-        sed -n '2,10s/^# \{0,1\}//p' "$0"
+        sed -n '2,11s/^# \{0,1\}//p' lab.sh
         exit 2
         ;;
 esac

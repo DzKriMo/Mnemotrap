@@ -53,4 +53,14 @@ list, `hammer` guesses passwords for one account.
 
 The agents of the paper run in this lab too, see [agents](agents/README.md).
 
+## Wazuh's dashboard
+
+`lab/lab.sh up dashboard` also starts Wazuh's indexer and dashboard, on
+http://localhost:5601 with the user `admin` and the password `admin`. They need
+about 2 GB more memory and 5 GB of disk. Mnemotrap does not use them. They show
+what Wazuh reports about the same attacks.
+
+The dashboard is the one container with a second network, so that a browser on
+this machine can reach it. The other machines still have no way out.
+
 The passwords in this directory are fixtures. They exist only on this network.
