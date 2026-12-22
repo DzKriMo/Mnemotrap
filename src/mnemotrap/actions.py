@@ -1,7 +1,7 @@
 """What the mapper reports: actions, and the facts that link them.
 
-An action says what an attacker did, to what, and whether it worked. The two
-link types carry no behaviour. They let the sessioniser follow one attacker
+An action says what an attacker did, to what, and whether it worked. The other
+types carry no behaviour. They let the sessioniser follow one attacker
 from login to login.
 """
 
@@ -93,4 +93,16 @@ class SshDeparture(BaseModel):
     """Host name if the destination is monitored, otherwise its address."""
 
 
-Observation = Action | LoginOpened | SshDeparture
+class SshArrival(BaseModel):
+    """An SSH server accepted a connection, before any login."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    time: AwareDatetime
+    host: str
+    process: int
+    origin: str
+    """Host name if the client is monitored, otherwise its address."""
+
+
+Observation = Action | LoginOpened | SshDeparture | SshArrival

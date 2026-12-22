@@ -272,3 +272,22 @@ def test_evidence_is_the_event_that_shows_the_action(mapper: Mapper, host: Host)
     events = host.start(5, 0, "cat", path), host.open(5, 0.01, path), host.exit(5, 0.02)
     found = [item for event in events for item in mapper.map(event)] + mapper.flush()
     assert [item.evidence.line for item in found] == [events[1].message]
+
+
+def test_verdict_does_not_wait_for_a_long_session(mapper: Mapper, host: Host) -> None:
+    start = host.start(5, 0, "su", "hr")
+    verdict = host.event(
+        0.2, """type=USER_AUTH @ pid=5 ses=3 msg='exe="/usr/bin/su" res=success'"""
+    )
+    assert mapper.map(start) + mapper.map(verdict) == []
+    [action] = mapper.tick(verdict.time + timedelta(seconds=1))
+    assert (action.target, action.login_session) == ("su://hr@file-01", "3")
+    assert mapper.map(host.exit(5, 3600)) + mapper.flush() == []
+
+
+def test_events_after_a_stall_are_still_sorted(mapper: Mapper, host: Host) -> None:
+    """The agent delivers nothing for a while, and then everything at once."""
+    path = "/srv/data/payroll.csv"
+    start, read, end = host.start(5, 0, "cat", path), host.open(5, 0.01, path), host.exit(5, 0.02)
+    assert mapper.tick(start.time + timedelta(seconds=12)) == []
+    assert run(mapper, read, end, start) == [(Verb.COLLECT, f"file://file-01{path}", "ok")]

@@ -133,9 +133,6 @@ class ProcessTracker:
                 complete.append(_continue(process, evidence, opened=[opened]))
         return complete
 
-    def find(self, host: str, pid: int) -> Process | None:
-        return self._processes.get((host, pid))
-
     def flush(self) -> list[Process]:
         """Release everything still running, at the end of a recording."""
         running = [process for process in self._processes.values() if not process.released]

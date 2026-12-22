@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from urllib.parse import quote
 
-from mnemotrap.actions import Action, Evidence, LoginOpened, Observation, SshDeparture
+from mnemotrap.actions import Action, Evidence, LoginOpened, Observation, SshArrival, SshDeparture
 from mnemotrap.inventory import Inventory
 from mnemotrap.mapper.audit import AuditEvent, Call
 from mnemotrap.mapper.commands import CommandMapper
@@ -20,6 +20,13 @@ from mnemotrap.mapper.rules import ActionTemplate, Rule, load_command_rules, loa
 PROCESS_RECORDS = frozenset(
     {"SYSCALL", "EXECVE", "CWD", "PATH", "PROCTITLE", "SOCKADDR", "USER_CMD", "USER_AUTH"}
 )
+
+STALL = timedelta(seconds=15)
+"""How long an agent may deliver nothing and still catch up. Until then a process
+whose end was not seen may have ended. Seen once in the lab, for 15 seconds."""
+REMEMBERED_DEPARTURES = 1000
+SSH_CLIENT = '"/usr/bin/ssh"'
+"""As the audit log writes it. scp, sftp and rsync start this program too."""
 
 
 @dataclass
@@ -53,6 +60,8 @@ class Mapper:
             self._rules.setdefault(file.source, []).extend(file.rules)
         self._commands = CommandMapper(load_command_rules(), inventory)
         self._reorder = ReorderBuffer()
+        self._departed: dict[tuple[str, int], None] = {}
+        """Departures reported lately, by host and audit serial number."""
         self._processes = ProcessTracker()
         self.coverage = Coverage()
 
@@ -84,7 +93,8 @@ class Mapper:
                 ]
             if audit.records[0][0] in PROCESS_RECORDS:
                 self.coverage.absorbed += 1
-                return self._follow(self._reorder.push(event, audit))
+                found = self._departure(event, audit)
+                return found + self._follow(self._reorder.push(event, audit))
 
         self._count_unmapped(event.kind, event.evidence)
         return []
@@ -93,7 +103,7 @@ class Mapper:
         """What is decided because time passed, when no new events arrive."""
         found = self._follow(self._reorder.tick(now))
         for host in self._inventory.hosts:
-            found += self._decide(self._processes.expire(host, now))
+            found += self._decide(self._processes.expire(host, now - STALL))
         return found
 
     def flush(self) -> list[Observation]:
@@ -108,32 +118,48 @@ class Mapper:
     def _follow(self, events: Iterable[tuple[RawEvent, AuditEvent]]) -> list[Observation]:
         found: list[Observation] = []
         for event, audit in events:
+            found += self._departure(event, audit)
             complete = self._processes.add(event.host, event.time, audit, event.evidence)
-            if audit.call is Call.CONNECT and audit.peer:
-                found += self._departure(event, audit, *audit.peer)
             found += self._decide(complete)
         return found
 
-    def _departure(
-        self, event: RawEvent, audit: AuditEvent, address: str, port: int
-    ) -> Iterable[SshDeparture]:
-        """Reported at once: the login it leads to is about to appear elsewhere."""
+    def _departure(self, event: RawEvent, audit: AuditEvent) -> list[Observation]:
+        """Reported at once, without waiting for order or for the process.
+
+        The login it leads to is about to appear on another host, and this one
+        event has everything that is needed to connect the two. If it arrived
+        in parts, it is reported as soon as they are joined.
+        """
+        key = (event.host, audit.serial)
+        if audit.call is not Call.CONNECT or not audit.peer or key in self._departed:
+            return []
         fields = audit.first("SYSCALL") or {}
-        process = self._processes.find(event.host, int(fields["pid"]))
-        if process and port and self._commands.is_ssh_client(process):
-            yield SshDeparture(
+        address, port = audit.peer
+        if fields.get("exe") != SSH_CLIENT or not port:
+            return []
+        self._departed[key] = None
+        if len(self._departed) > REMEMBERED_DEPARTURES:
+            self._departed.pop(next(iter(self._departed)))
+        return [
+            SshDeparture(
                 time=event.time,
                 host=event.host,
-                login_session=process.session,
+                login_session=fields["ses"],
                 destination=self._inventory.name_of(address) or address,
             )
+        ]
 
     def _apply(
         self, rule: Rule, event: RawEvent, fields: dict[str, str | None], peer_host: str | None
     ) -> list[Observation]:
         if rule.action is None:
             self.coverage.ignored[rule.id] += 1
-            return []
+            if not (rule.arrival and event.process):
+                return []
+            origin = peer_host or fields["peer"] or ""
+            return [
+                SshArrival(time=event.time, host=event.host, process=event.process, origin=origin)
+            ]
         self.coverage.mapped[rule.id] += 1
         action = Action(
             time=event.time,

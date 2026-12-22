@@ -27,6 +27,7 @@ DELIVERY = timedelta(seconds=2)
 """Time within which Wazuh delivers an event. Without new events, everything
 older than this is assumed to have arrived."""
 
+TICK = timedelta(milliseconds=250)
 REMEMBERED = 100_000
 """Events kept in mind to recognise repeated deliveries."""
 
@@ -61,12 +62,17 @@ class Pipeline:
         self.mapper = Mapper(inventory)
         self.sessioniser = Sessioniser(frozenset(inventory.hosts), settings)
         self._scorer = scorer or SessionScorer()
+        self._ticked: datetime | None = None
         self._seen: OrderedDict[str, None] = OrderedDict()
 
     def feed(self, event: RawEvent) -> Iterator[Update]:
         if self._is_duplicate(event):
             return
         yield from self._advance(self.mapper.map(event), event.received)
+        # Events from one host move time forward on all of them. Otherwise the
+        # last command on a quiet host would wait for the next one there.
+        if self._ticked is None or event.received - self._ticked >= TICK:
+            yield from self.tick(event.received)
 
     def _is_duplicate(self, event: RawEvent) -> bool:
         """The transport delivers at least once, so an event may come twice."""
@@ -79,7 +85,8 @@ class Pipeline:
         return False
 
     def tick(self, now: datetime) -> Iterator[Update]:
-        """Decide what only waits for time to pass. For live use, when idle."""
+        """Decide what only waits for time to pass."""
+        self._ticked = now
         settled = now - DELIVERY
         yield from self._advance(self.mapper.tick(settled), now)
         for session, action in self.sessioniser.tick(settled):

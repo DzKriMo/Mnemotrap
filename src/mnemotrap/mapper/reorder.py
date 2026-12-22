@@ -57,22 +57,26 @@ class ReorderBuffer:
             self._entries[raw.host, part.serial] = entry
             heapq.heappush(waiting, entry)
         self._newest[raw.host] = max(raw.time, self._newest.get(raw.host, raw.time))
-        yield from self._release_ready(raw.host)
+        yield from self._release_until(raw.host, self._newest[raw.host] - HOLD)
 
     def tick(self, now: datetime) -> Iterator[tuple[RawEvent, AuditEvent]]:
-        """Yield events that have waited long enough although nothing followed."""
+        """Yield events that have waited long enough although nothing followed.
+
+        Each host's own clock stays where its last event left it. If the host
+        was not quiet but its agent stalled, the events that arrive afterwards
+        are still sorted among themselves.
+        """
         for host in self._waiting:
-            self._newest[host] = max(now, self._newest[host])
-            yield from self._release_ready(host)
+            yield from self._release_until(host, now - HOLD)
 
     def flush(self) -> Iterator[tuple[RawEvent, AuditEvent]]:
         for host, waiting in self._waiting.items():
             while waiting:
                 yield self._release(host)
 
-    def _release_ready(self, host: str) -> Iterator[tuple[RawEvent, AuditEvent]]:
+    def _release_until(self, host: str, limit: datetime) -> Iterator[tuple[RawEvent, AuditEvent]]:
         waiting = self._waiting[host]
-        while waiting and self._newest[host] - waiting[0].time >= HOLD:
+        while waiting and waiting[0].time <= limit:
             yield self._release(host)
 
     def _release(self, host: str) -> tuple[RawEvent, AuditEvent]:

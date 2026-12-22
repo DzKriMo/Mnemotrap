@@ -7,7 +7,8 @@ connection leaving that session leads to the next host:
     address -> login on host A -> session on A -> SSH from A -> login on host B
 
 The links arrive in separate events from different hosts, so observations are
-held for a moment and processed in the order they happened.
+held for a moment and processed in the order they happened. If a link is still
+missing then, the action is parked until it comes, instead of being guessed.
 """
 
 from __future__ import annotations
@@ -17,10 +18,25 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from mnemotrap.actions import Action, LoginOpened, Observation, SshDeparture, Status, Verb
+from mnemotrap.actions import (
+    Action,
+    LoginOpened,
+    Observation,
+    SshArrival,
+    SshDeparture,
+    Status,
+    Verb,
+)
 
-DEPARTURE_WINDOW = timedelta(seconds=10)
+ARRIVAL_WINDOW = timedelta(seconds=1)
+"""Longest time from an SSH connection to the server noticing it."""
+ATTEMPT_WINDOW = timedelta(seconds=10)
 """Longest time from an SSH connection to its first login attempt."""
+CLOCK_ERROR = timedelta(milliseconds=50)
+"""How far the clocks of two hosts may disagree."""
+CONNECTION_WINDOW = timedelta(minutes=2)
+"""Longest time from a connection to its last login attempt, which is the
+server's default limit. After that the process number may be used again."""
 LOGIN_WINDOW = timedelta(seconds=5)
 """Longest time between the two log entries of one login."""
 
@@ -33,6 +49,8 @@ class Settings:
     """A pause at least this long inside a session is a `wait` action."""
     hold: timedelta = timedelta(seconds=2)
     """How long observations wait for earlier ones from other hosts."""
+    patience: timedelta = timedelta(seconds=10)
+    """How long an action waits for the login it belongs to, if that is late."""
 
 
 @dataclass
@@ -77,6 +95,9 @@ class Sessioniser:
         self._accepted: dict[tuple[str, int], tuple[datetime, Session]] = {}
         self._opened: dict[tuple[str, int], LoginOpened] = {}
 
+        self._parked: list[tuple[datetime, Action | SshArrival]] = []
+        """Observations whose link to a session has not arrived yet, and the
+        time they were parked."""
         self._departures: list[SshDeparture] = []
         """Connections to another host that no login attempt has claimed yet."""
         self._arrived: dict[tuple[str, int], tuple[datetime, Session]] = {}
@@ -100,58 +121,100 @@ class Sessioniser:
         settled = self._newest - self._settings.hold
         while self._waiting and self._waiting[0].time <= settled:
             yield from self._process(heapq.heappop(self._waiting).item)
+        yield from self._give_up(self._newest - self._settings.patience)
 
     def flush(self) -> Iterator[tuple[Session, Action]]:
         while self._waiting:
             yield from self._process(heapq.heappop(self._waiting).item)
+        yield from self._give_up(None)
 
     def _process(self, item: Observation) -> Iterator[tuple[Session, Action]]:
+        yield from self._handle(item)
+        # The item may be the link that parked observations were waiting for.
+        count = -1
+        while len(self._parked) not in (0, count):
+            count = len(self._parked)
+            parked, self._parked = self._parked, []
+            for since, waiting in parked:
+                yield from self._handle(waiting, since)
+
+    def _handle(
+        self, item: Observation, since: datetime | None = None
+    ) -> Iterator[tuple[Session, Action]]:
+        since = since or self._newest or item.time
         if isinstance(item, LoginOpened):
             self._opened[item.host, item.process] = item
             self._join_login(item.host, item.process)
         elif isinstance(item, SshDeparture):
             self._departures.append(item)
+        elif isinstance(item, SshArrival):
+            is_inside = item.origin in self._monitored
+            if is_inside and not self._claim(item, item.origin, ARRIVAL_WINDOW):
+                self._parked.append((since, item))
+        elif session := self._session_of(item):
+            yield from self._place(session, item)
+        elif item.login_session or item.origin in self._monitored:
+            self._parked.append((since, item))
         else:
-            session = self._session_of(item) or self._open(item)
-            if pause := self._pause(session, item):
-                session.actions.append(pause)
-                yield session, pause
-            session.actions.append(item)
-            session.last_seen = max(session.last_seen, item.time)
-            self._remember(session, item)
-            yield session, item
+            yield from self._place(self._open(item), item)
+
+    def _give_up(self, before: datetime | None) -> Iterator[tuple[Session, Action]]:
+        """Start sessions for actions whose link has not come, oldest first."""
+        if before is not None:
+            self._departures = [item for item in self._departures if item.time > before]
+        while self._parked:
+            since, item = self._parked[0]
+            if before is not None and since > before:
+                return
+            self._parked.pop(0)
+            if isinstance(item, Action):
+                session = self._session_of(item) or self._open(item)
+                yield from self._place(session, item)
+
+    def _place(self, session: Session, action: Action) -> Iterator[tuple[Session, Action]]:
+        if pause := self._pause(session, action):
+            session.actions.append(pause)
+            yield session, pause
+        session.actions.append(action)
+        session.last_seen = max(session.last_seen, action.time)
+        self._remember(session, action)
+        yield session, action
 
     def _session_of(self, action: Action) -> Session | None:
         if action.login_session:
             return self._by_login.get((action.host, action.login_session))
         if action.origin in self._monitored:
-            return self._departed(action)
+            return self._claim(action, action.origin, ATTEMPT_WINDOW)
         if action.origin:
             session = self._by_address.get(action.origin)
             is_active = session and action.time - session.last_seen <= self._settings.inactivity
             return session if is_active else None
         return self._by_account.get((action.host, action.account or ""))
 
-    def _departed(self, action: Action) -> Session | None:
-        """The session on the origin host whose SSH client made this attempt.
+    def _claim(self, sign: Action | SshArrival, origin: str, window: timedelta) -> Session | None:
+        """The session on the origin host whose SSH client made this connection.
 
-        One server process handles one connection, so its first attempt claims
-        the oldest open connection between the two hosts, and later attempts of
-        the same process follow. This keeps parallel attackers apart.
+        One server process handles one connection. The first sign of it claims
+        the oldest open connection between the two hosts, and whatever the same
+        process reports later follows. That first sign is the arrival, if the
+        server logs it, which keeps apart even connections made together. With
+        only the login to go by, parallel attackers can be mixed up.
         """
-        key = (action.host, action.process or 0)
-        if (claimed := self._arrived.get(key)) and action.time - claimed[0] <= DEPARTURE_WINDOW:
+        key = (sign.host, sign.process or 0)
+        if (claimed := self._arrived.get(key)) and sign.time - claimed[0] <= CONNECTION_WINDOW:
             return claimed[1]
-        self._departures = [
-            item for item in self._departures if action.time - item.time <= DEPARTURE_WINDOW
-        ]
         for item in self._departures:
-            if (item.host, item.destination) != (action.origin, action.host):
+            if (item.host, item.destination) != (origin, sign.host):
                 continue
-            if session := self._by_login.get((item.host, item.login_session)):
+            if not -CLOCK_ERROR <= sign.time - item.time <= window:
+                continue
+            session = self._by_login.get((item.host, item.login_session))
+            if session:
                 self._departures.remove(item)
-                self._arrived[key] = (action.time, session)
-                return session
+                self._arrived[key] = (sign.time, session)
+            # If its session is not known yet, no other connection is tried:
+            # that one belongs to somebody else.
+            return session
         return None
 
     def _open(self, action: Action) -> Session:

@@ -31,6 +31,17 @@ rules:
     match: '^Connection closed by (?P<peer>[0-9a-f.:]+) port \d+$'
     action: {verb: inspect, target: 'tcp://{host}:22', status: ok}
 
+  # Only logged at level VERBOSE. It links the connection to the host it came
+  # from. See decision 18.
+  - id: ssh-arrival
+    match: '^Connection from (?P<peer>\S+) port \d+ on \S+ port \d+'
+    ignore: start of a connection, used to follow the attacker
+    arrival: true
+
+  - id: ssh-verbose-details
+    match: '^(?:Postponed |Starting session: |Close session: |User child is on pid |Changed root directory |Transferred: )'
+    ignore: connection details of level VERBOSE
+
   - id: ssh-attempt-details
     match: '^(?:Invalid user |pam_unix\(sshd:auth\): |PAM \d+ more authentication failure)'
     ignore: repeats a login attempt that has its own verdict line

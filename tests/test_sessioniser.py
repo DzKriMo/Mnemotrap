@@ -2,7 +2,16 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from mnemotrap.actions import Action, Evidence, LoginOpened, Observation, SshDeparture, Status, Verb
+from mnemotrap.actions import (
+    Action,
+    Evidence,
+    LoginOpened,
+    Observation,
+    SshArrival,
+    SshDeparture,
+    Status,
+    Verb,
+)
 from mnemotrap.sessioniser.sessioniser import Session, Sessioniser
 
 START = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
@@ -91,6 +100,29 @@ def test_parallel_attackers_stay_apart_across_hosts(sessioniser: Sessioniser) ->
     assert [a.login_session for a in second.actions if a.login_session] == ["8"]
 
 
+def test_arrivals_decide_when_logins_finish_out_of_order(sessioniser: Sessioniser) -> None:
+    """Both connect at almost the same time, and the second is done first."""
+
+    def arrived(second: float, process: int) -> SshArrival:
+        return SshArrival(time=at(second), host="web-01", process=process, origin="jump-01")
+
+    first, second = run(
+        sessioniser,
+        attempt(0, "jump-01", ALICE, 700),
+        opened(0.1, "jump-01", 700, "1"),
+        attempt(1, "jump-01", BOB, 701),
+        opened(1.1, "jump-01", 701, "2"),
+        departed(5.000, "jump-01", "1", "web-01"),
+        arrived(5.001, 800),
+        departed(5.010, "jump-01", "2", "web-01"),
+        arrived(5.011, 801),
+        attempt(5.3, "web-01", "jump-01", 801),
+        attempt(5.9, "web-01", "jump-01", 800),
+    )
+    assert [a.process for a in first.actions] == [700, 800]
+    assert [a.process for a in second.actions] == [701, 801]
+
+
 def test_several_attempts_on_one_connection(sessioniser: Sessioniser) -> None:
     [session] = run(
         sessioniser,
@@ -130,3 +162,23 @@ def test_silence_ends_an_address_session_but_not_a_login(sessioniser: Sessionise
 def test_command_of_an_unknown_login_opens_a_session(sessioniser: Sessioniser) -> None:
     [session] = run(sessioniser, command(0, "jump-01", "4"), command(1, "jump-01", "4"))
     assert session.origin == "jump-01"
+
+
+def test_commands_wait_for_a_late_login(sessioniser: Sessioniser) -> None:
+    list(sessioniser.add(command(1, "jump-01", "1")))
+    list(sessioniser.add(command(2, "jump-01", "1")))
+    assert list(sessioniser.tick(at(6))) == []
+    assert sessioniser.sessions == []
+    [session] = run(sessioniser, attempt(0, "jump-01", ALICE, 700), opened(0, "jump-01", 700, "1"))
+    assert session.origin == ALICE
+    assert [a.time for a in session.actions] == [at(0), at(1), at(2)]
+
+
+def test_commands_do_not_wait_forever(sessioniser: Sessioniser) -> None:
+    list(sessioniser.add(command(1, "jump-01", "1")))
+    assert len(list(sessioniser.tick(at(4)))) == 0
+    assert len(list(sessioniser.tick(at(14)))) == 1
+    # The login is known now, so the next command is not delayed.
+    assert len(list(sessioniser.add(command(15, "jump-01", "1")))) == 0
+    assert len(list(sessioniser.tick(at(17)))) == 1
+    assert len(sessioniser.sessions) == 1

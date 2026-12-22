@@ -42,14 +42,16 @@ class Rule(_Strict):
     """`lab_host` limits the rule to events whose `peer` is a known host."""
     action: ActionTemplate | None = None
     ignore: str | None = None
+    arrival: bool = False
+    """The line reports an incoming connection from `peer`. Used with ignore."""
 
     @model_validator(mode="after")
     def _check(self) -> Self:
         if (self.action is None) == (self.ignore is None):
             raise ValueError(f"{self.id}: set exactly one of action and ignore")
         groups = set(self.match.groupindex)
-        if self.origin != "any" and "peer" not in groups:
-            raise ValueError(f"{self.id}: origin needs a 'peer' group")
+        if (self.origin != "any" or self.arrival) and "peer" not in groups:
+            raise ValueError(f"{self.id}: origin and arrival need a 'peer' group")
         if self.action:
             used = {name for _, name, _, _ in Formatter().parse(self.action.target) if name}
             if missing := used - groups - BUILTIN_FIELDS:
