@@ -144,7 +144,9 @@ export function SessionTrap({ id, baits }: { id: string; baits: Bait[] }) {
               <>
                 Bait for this session: a note for <strong>{bait.account}</strong> on{" "}
                 <strong>{bait.host}</strong>. {TRAP_STATES[bait.state]}
-                {bait.planted && `, planted ${formatTime(bait.planted)}`}.
+                {bait.planted &&
+                  `${bait.state === "planted" ? " at" : ", planted"} ${formatTime(bait.planted)}`}
+                .
               </>
             ) : (
               <>
