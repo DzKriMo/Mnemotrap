@@ -5,6 +5,7 @@ This is the operator's out-of-band channel. It does not go through sshd or the
 lab network, and the guest agent has no login session, so nothing it runs is
 recorded by the audit rules.
 """
+
 import base64
 import json
 import socket
@@ -31,9 +32,7 @@ def main() -> int:
                 raise SystemExit(f"guest agent: {reply['error']['desc']}")
             return reply["return"]
 
-        started = call(
-            "guest-exec", path=sys.argv[1], arg=sys.argv[2:], **{"capture-output": True}
-        )
+        started = call("guest-exec", path=sys.argv[1], arg=sys.argv[2:], **{"capture-output": True})
         while not (status := call("guest-exec-status", pid=started["pid"]))["exited"]:
             time.sleep(0.05)
     sys.stdout.buffer.write(base64.b64decode(status.get("out-data", "")))

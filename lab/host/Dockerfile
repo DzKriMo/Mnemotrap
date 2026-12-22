@@ -7,7 +7,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         systemd systemd-sysv udev kmod initramfs-tools linux-image-cloud-amd64 \
-        auditd rsyslog openssh-server openssh-client sudo cron qemu-guest-agent \
+        auditd rsyslog openssh-server openssh-client sudo cron chrony qemu-guest-agent \
         iproute2 iputils-ping net-tools procps file less \
         netcat-openbsd curl rsync sshpass \
         ca-certificates gnupg lsb-release
@@ -29,7 +29,7 @@ RUN chmod 0755 /usr/local/lib/lab/*.sh /usr/local/lib/lab/roles/*.sh \
     && mkdir -p /srv/data \
     && rm -f /etc/ssh/ssh_host_* /etc/audit/rules.d/audit.rules \
     && : > /etc/machine-id \
-    && systemctl enable lab-identity.service lab-ready.service ssh auditd rsyslog wazuh-agent \
+    && systemctl enable lab-identity.service lab-ready.service ssh auditd rsyslog chrony wazuh-agent \
     && systemctl mask apt-daily.timer apt-daily-upgrade.timer systemd-networkd-wait-online.service
 
 FROM debian:12-slim AS disk

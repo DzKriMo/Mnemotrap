@@ -1,9 +1,10 @@
 [Unit]
 Description=Report on the console that the host is up
-After=ssh.service auditd.service rsyslog.service wazuh-agent.service
+After=chrony.service ssh.service auditd.service rsyslog.service wazuh-agent.service
 
 [Service]
 Type=oneshot
+ExecStart=/usr/bin/chronyc waitsync 60 0.005 0 0.5
 ExecStart=/bin/echo "lab host ready"
 StandardOutput=tty
 TTYPath=/dev/console
