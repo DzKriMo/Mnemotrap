@@ -9,6 +9,7 @@ Wazuh archive -> Fluent Bit -> ingest -> Redis stream -> worker -> PostgreSQL ->
 | `fluent-bit` | Follows the manager's archive file and posts new events |
 | `ingest` | Appends them to a Redis stream |
 | `worker` | Maps events to actions, groups sessions, scores them |
+| `actuator` | Plants and removes bait through the Wazuh API, see [the trap](../docs/trap.md) |
 | `api` | Serves the dashboard, a REST API and live updates |
 
 ## Use
@@ -24,8 +25,15 @@ http://localhost:8420/docs. Set `MNEMOTRAP_PORT` to use another port. The first
 start writes a random database password to `deploy/.env`, which is not in the
 repository.
 
-When the lab is recreated, run `deploy/platform.sh reset` before starting the
-platform again. Otherwise old and new sessions are shown together.
+Before the lab is stopped, run `deploy/platform.sh reset`. It removes all bait
+from the hosts and deletes the data. Otherwise old and new sessions are shown
+together, and the platform keeps reading the log of a lab that is gone.
+
+## The trap
+
+The trap is off at first. Switch it on in the dashboard under Trap, or choose
+the dry run to see what it would do. [policy.yaml](policy.yaml) says when bait is
+planted and on which hosts that needs approval.
 
 ## Checking it
 

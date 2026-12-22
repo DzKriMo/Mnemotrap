@@ -10,6 +10,7 @@ machine. Nothing in it can reach the internet.
 | `file-01` | 10.77.0.12 | File server, holds the protected data |
 | `jump-01` | 10.77.0.13 | Jump host with a weak account, the way in |
 | `app-01`, `db-01`, `mail-01` | 10.77.0.14 to 16 | More hosts for the agent scenarios |
+| `vault-01` | 10.77.0.20 | Decoy, a fake SSH server that only bait leads to |
 | `attacker` | 10.77.0.100 to 250 | Runs the attacks, not monitored |
 
 The hosts are Debian guests under KVM, each with its own auditd and Wazuh
@@ -50,6 +51,9 @@ Four more attacks form the held-out set: `survey`, `probe`, `harvest` and
 `parallel` runs three longer attacks, two of each at the same time and each from
 its own address: `explorer` never repeats what worked, `looper` replays a fixed
 list, `hammer` guesses passwords for one account.
+
+`python traps.py` in the attacker container runs attackers that read notes and use
+the passwords in them. They test [the trap](../docs/trap.md).
 
 The agents of the paper run in this lab too, see [agents](agents/README.md).
 

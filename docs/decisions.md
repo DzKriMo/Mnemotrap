@@ -258,7 +258,7 @@ is lower.
 Known limit: two attackers who connect from the same host to the same host
 within about 30 milliseconds can still be swapped. It happened once in the
 247 moves of one recording with twelve agents at a time, and not at all in the
-next one.
+next one. See decision 24 for connections to different accounts.
 
 ## 19. Missing links are waited for, not guessed
 
@@ -305,3 +305,44 @@ can.
 The log line of `su` names both accounts but not the login it was made from.
 When several attackers use one account, it cannot be assigned. The audit log has
 a verdict with the login session, as for sudo (decision 10).
+
+## 22. The decoy is a monitored host
+
+2026-12-22
+
+The Wazuh manager reads the decoy's log, and the mapper treats its logins like
+those of any other server. The sessioniser then follows an attacker onto the
+decoy as it does anywhere else, so the trap knows which session used a bait
+without any matching of its own. The account name says for which session it was
+made. The two can differ, and that is worth knowing.
+
+## 23. Bait does not wait for a score
+
+2026-12-22
+
+The specification planned bait by score band. But a score needs 25 actions, and
+the fastest attackers are done by then. Bait is therefore set when a session
+moves on to another host, which an attacker does and most users rarely do. It is
+harmless to those who do not use it. A minimum score can be set in the policy and
+applies to sessions that have one.
+
+Bait goes to the host the session has just reached. The first version planted
+one bait per session. It came too late when the attacker moved on quickly, so
+now up to three follow it.
+
+Planting is not fed to the detector as an intervention. Its features for
+interventions come from simulated defenders and mean something else.
+
+## 24. Simultaneous connections are told apart by account
+
+2026-12-22
+
+Decision 18 left a gap: connections made at the same moment could be swapped.
+The trap made it visible, when it named the wrong session for a correct catch.
+The command line of the SSH client usually names the account, and so does the
+login on the other side. Connections less than 0.15 seconds apart are now
+matched by it. Attackers who also ask for the same account can still be swapped.
+
+The check of the sessions had missed the swap, because it only counted actions
+at the right time. It now compares targets. The results reported earlier did not
+change.
