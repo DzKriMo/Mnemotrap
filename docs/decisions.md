@@ -198,3 +198,44 @@ guessing against one account scores 0.99 although it needs no memory:
 `repeat_ok` counts only repetitions of something that succeeded, and nothing
 did. The model is kept as published, and this is measured in the evaluation. See
 `docs/detector-first-look.md`.
+
+## 15. Fluent Bit delivers through a small ingest service
+
+2026-12-22
+
+The specification sends events from Fluent Bit to Redis Streams, but Fluent Bit
+has no output for them. It posts JSON lines to an ingest service that appends
+them to the stream. Fluent Bit still does what it is good at: following the
+archive through rotation, remembering its position and repeating failed
+requests. The platform reads the manager's log volume and has no connection to
+the lab network.
+
+## 16. The stream is the only state that matters
+
+2026-12-22
+
+Processes, sessions and feature states live in the worker's memory. After a
+restart it reads the stream from the beginning and arrives at the same result.
+Session ids are derived from the first action, so saving everything again
+overwrites rows with equal ones. Analyst verdicts are the only data that cannot
+be rebuilt, and replays do not touch them.
+
+Delivery is at least once. The pipeline recognises repeated events by their
+content.
+
+Consequences:
+
+- Starting the worker takes longer the more events are kept. The stream is
+  capped at two million, about a week in the lab. A session that began before
+  the oldest kept event would be rebuilt incompletely and get a new id.
+- After an outage Fluent Bit may repeat its requests in another order. The
+  pipeline sorts events that are up to one second late. A longer mix-up can
+  break the mapping of commands that ran during the outage.
+
+## 17. The API has no accounts yet
+
+2026-12-22
+
+The API listens on the local machine only, checks the host name of requests and
+the origin of live connections, and can change nothing but verdicts. User
+accounts with roles are required before it can approve deception actions.

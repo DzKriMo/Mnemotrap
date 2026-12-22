@@ -23,7 +23,16 @@ choices made so far.
 | [Event mapper](docs/mapping-accuracy.md): all verbs except `wait` | working |
 | Sessioniser: follows one attacker across hosts | working |
 | [Detector](docs/detector-first-look.md): MEMTRACE as a streaming service | working, not calibrated |
-| Policy, deception, dashboard | planned |
+| [Live service](deploy/README.md), API and dashboard | working, monitor only |
+| Approvals, policy, deception | planned |
+
+## Running it
+
+```
+lab/lab.sh up             # isolated lab with Wazuh and three hosts
+deploy/platform.sh up     # Mnemotrap, then open http://localhost:8420
+lab/lab.sh attack parallel
+```
 
 ## Measuring the mapper
 
@@ -56,3 +65,6 @@ python -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest
 ```
+
+The service tests need Redis and PostgreSQL and are skipped without them. See
+`tests/test_service.py`.

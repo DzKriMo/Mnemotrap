@@ -42,8 +42,10 @@ through the same jump host and with the same accounts.
 
 No action landed in another attacker's session. The delay from an action to its
 score is 3.7 seconds in the median and 4.9 seconds at the 95th percentile, of
-which about one second is Wazuh and three are the two ordering buffers. This
-excludes the pipeline's own computing time.
+which about one second is Wazuh and three are the two ordering buffers. This is
+computed from the recording. On the running system, measured until the score is
+in the database, it was 3.9 seconds in the median, 4.4 at the 95th percentile
+and 4.8 at most.
 
 These are three simple scripts, not an evaluation. They show three things that
 the evaluation has to deal with.
