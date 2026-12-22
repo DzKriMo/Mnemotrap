@@ -1,0 +1,228 @@
+:root {
+  color-scheme: light dark;
+  --surface: light-dark(#ffffff, #191919);
+  --raised: light-dark(#f5f5f5, #232323);
+  --text: light-dark(#191919, #efefef);
+  --text-secondary: light-dark(#666666, #9c9c9c);
+  --grid: light-dark(#e6e6e6, #2e2e2e);
+  --axis: light-dark(#b5b5b5, #555555);
+  --series: light-dark(#257de0, #338ced);
+  --opposite: light-dark(#ec4647, #eb6263);
+  --link: light-dark(#1b64be, #6aabf1);
+  --error: light-dark(#b32425, #eb6263);
+  font: 14px/1.5 system-ui, sans-serif;
+  color: var(--text);
+  background: var(--surface);
+}
+
+body {
+  margin: 0;
+}
+
+header {
+  display: flex;
+  gap: 24px;
+  align-items: baseline;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--grid);
+}
+
+nav {
+  display: flex;
+  gap: 16px;
+}
+
+a {
+  color: var(--link);
+}
+
+nav a {
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+nav a[aria-current] {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+
+.connection {
+  margin-left: auto;
+  color: var(--text-secondary);
+}
+
+main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 16px 24px 48px;
+}
+
+h1 {
+  font-size: 22px;
+  margin: 8px 0;
+}
+
+h2 {
+  font-size: 16px;
+  margin: 28px 0 4px;
+}
+
+.hint {
+  color: var(--text-secondary);
+  max-width: 70ch;
+  margin: 4px 0 12px;
+}
+
+.error {
+  color: var(--error);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+th,
+td {
+  padding: 6px 12px 6px 0;
+  border-bottom: 1px solid var(--grid);
+  vertical-align: top;
+}
+
+table.compact {
+  width: auto;
+}
+
+.number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+th.number,
+tdtable.compact {
+  width: auto;
+}
+
+.number {
+  padding-right: 20px;
+}
+
+.code,
+pre {
+  font: 12px/1.6 ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+
+pre {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.raw td {
+  background: var(--raised);
+  padding: 8px 20px;
+}
+
+.raw p {
+  margin: 0 0 4px;
+  color: var(--text-secondary);
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+  margin: 12px 0;
+}
+
+.facts dt {
+  color: var(--text-secondary);
+}
+
+.facts dd {
+  margin: 0;
+  font-size: 18px;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 1px solid var(--axis);
+  border-radius: 4px;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+button[aria-pressed="true"] {
+  background: var(--text);
+  color: var(--surface);
+}
+
+button.row {
+  min-width: 40px;
+  padding: 0 8px;
+  text-align: right;
+}
+
+.verdict {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  gap: 0 40px;
+}
+
+.tooltip {
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--axis);
+  border-radius: 4px;
+  max-width: 320px;
+  overflow-wrap: anywhere;
+}
+
+.effects .direction {
+  display: flex;
+  justify-content: space-between;
+  min-width: 180px;
+}
+
+.effects .bar {
+  position: relative;
+  width: 35%;
+  padding: 0;
+  background: linear-gradient(var(--axis), var(--axis)) 50% / 1px 100% no-repeat;
+}
+
+.effects td.number:last-child {
+  padding-left: 16px;
+}
+
+.effects .bar div {
+  position: absolute;
+  top: 10px;
+  height: 14px;
+}
+
+.effects .positive {
+  background: var(--series);
+  border-radius: 0 4px 4px 0;
+}
+
+.effects .negative {
+  background: var(--opposite);
+  border-radius: 4px 0 0 4px;
+}
