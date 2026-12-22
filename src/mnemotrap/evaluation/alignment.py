@@ -30,6 +30,7 @@ class Step(BaseModel):
     ended: AwareDatetime
     origin: str
     source: str | None = None
+    label: str | None = None
     verb: Verb
     target: str
     status: Status

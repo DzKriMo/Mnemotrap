@@ -87,15 +87,18 @@ class Session:
     source: str
     """Address the attack comes from."""
     run_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
+    label: str | None = None
+    """Traffic class of the run, if it has one."""
     chain: list[Login] = field(default_factory=list)
     count: int = 0
+    is_verbose: bool = True
 
-    def _socket(self, login: Login) -> str:
+    def socket(self, login: Login) -> str:
         return f"/tmp/mux-{self.run_id}-{login.host}"
 
-    def _execute(self, command: str) -> subprocess.CompletedProcess[str]:
+    def execute(self, command: str) -> subprocess.CompletedProcess[str]:
         for login in reversed(self.chain):
-            command = login.wrap(command, self._socket(login))
+            command = login.wrap(command, self.socket(login))
         return subprocess.run(
             ["sh", "-c", command], capture_output=True, text=True, timeout=30, check=False
         )
@@ -103,12 +106,12 @@ class Session:
     def step(self, verb: str, target: str, command: str, *also: tuple[str, str]) -> str:
         """Run a command. `also` lists further actions the same command performs."""
         started = datetime.now(UTC)
-        status = classify(command, self._execute(command))
-        self._record([(verb, target), *also], status, command, started)
+        status = classify(command, self.execute(command))
+        self.record([(verb, target), *also], status, command, started)
         time.sleep(STEP_PAUSE)
         return status
 
-    def _record(
+    def record(
         self, actions: list[tuple[str, str]], status: str, command: str, started: datetime
     ) -> None:
         ended = datetime.now(UTC)
@@ -124,13 +127,15 @@ class Session:
                     "ended": ended.isoformat(timespec="milliseconds"),
                     "origin": origin,
                     "source": self.source,
+                    "label": self.label,
                     "verb": verb,
                     "target": target,
                     "status": status,
                     "command": command,
                 }
                 log.write(json.dumps(record) + "\n")
-                print(f"{self.attack:11} {origin:9} {verb:15} {target:44} {status}")
+                if self.is_verbose:
+                    print(f"{self.attack:11} {origin:9} {verb:15} {target:44} {status}")
 
     def login(self, login: Login) -> bool:
         """Log in from the current position. From a lab host this is a move."""
@@ -142,13 +147,13 @@ class Session:
     def attempt(self, login: Login, verb: str = "request_access") -> str:
         """Try to log in, without using the result."""
         source = None if self.chain else self.source
-        command = login.open_command(self._socket(login), source)
+        command = login.open_command(self.socket(login), source)
         return self.step(verb, login.target, shlex.join(command))
 
     def close(self) -> None:
         while self.chain:
             login = self.chain.pop()
-            self._execute(shlex.join(login.close_command(self._socket(login))))
+            self.execute(shlex.join(login.close_command(self.socket(login))))
 
 
 def classify(command: str, result: subprocess.CompletedProcess[str]) -> str:
