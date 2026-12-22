@@ -7,10 +7,6 @@ rules:
     match: '^type=(?:USER_(?!CMD)\w+|CRED_\w+) .*exe="/usr/(?:sbin/sshd|bin/sudo|bin/su)"'
     ignore: repeats the authentication log
 
-  - id: audit-login-session
-    match: '^type=LOGIN '
-    ignore: assigns a login session number
-
   - id: audit-host-lifecycle
     match: '^type=(?:SERVICE_START|SERVICE_STOP|SYSTEM_BOOT|SYSTEM_RUNLEVEL|SYSTEM_SHUTDOWN|DAEMON_START|DAEMON_END|CONFIG_CHANGE) '
     ignore: host and service lifecycle

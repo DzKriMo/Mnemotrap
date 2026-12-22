@@ -149,7 +149,7 @@ class CommandMapper:
             return Verdict((self._elevation(process),))
         rule = next((rule for rule in self._rules.commands if rule.fits(process)), None)
         findings = [*self._files_read(process)]
-        if not (rule and rule.id == "cmd-ssh-client"):
+        if not self.is_ssh_client(process):
             findings += self._connections(process)
         if process.is_continued:
             return Verdict(tuple(findings), None if findings else "continued-process")
@@ -163,6 +163,11 @@ class CommandMapper:
         if not findings and rule:
             return Verdict(ignored=rule.id)
         return Verdict(tuple(sorted(findings, key=lambda finding: finding.time)))
+
+    def is_ssh_client(self, process: Process) -> bool:
+        return any(
+            rule.id == "cmd-ssh-client" and rule.fits(process) for rule in self._rules.commands
+        )
 
     def _is_session_setup(self, process: Process) -> bool:
         return any(

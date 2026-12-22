@@ -7,9 +7,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from urllib.parse import quote
 
-from mnemotrap.actions import Action
+from mnemotrap.actions import Action, LoginOpened, Observation, SshDeparture
 from mnemotrap.inventory import Inventory
-from mnemotrap.mapper.audit import AuditEvent
+from mnemotrap.mapper.audit import AuditEvent, Call
 from mnemotrap.mapper.commands import CommandMapper
 from mnemotrap.mapper.event import RawEvent
 from mnemotrap.mapper.process import Process, ProcessTracker
@@ -53,8 +53,8 @@ class Mapper:
         self._processes = ProcessTracker()
         self.coverage = Coverage()
 
-    def map(self, event: RawEvent) -> list[Action]:
-        """Actions that can be decided now that this event has arrived.
+    def map(self, event: RawEvent) -> list[Observation]:
+        """What can be decided now that this event has arrived.
 
         A command is decided when its process ends, so its action may come out
         with a later event. `Action.time` is always when it happened.
@@ -69,6 +69,16 @@ class Mapper:
 
         if event.source == "audit":
             audit = AuditEvent.parse(event.message)
+            if login := audit.first("LOGIN"):
+                self.coverage.ignored["audit-login-session"] += 1
+                return [
+                    LoginOpened(
+                        time=event.time,
+                        host=event.host,
+                        process=int(login["pid"]),
+                        login_session=login["ses"],
+                    )
+                ]
             if audit.records[0][0] in PROCESS_RECORDS:
                 self.coverage.absorbed += 1
                 return self._follow(self._reorder.push(event, audit))
@@ -76,21 +86,37 @@ class Mapper:
         self.coverage.unmapped[event.kind] += 1
         return []
 
-    def flush(self) -> list[Action]:
+    def flush(self) -> list[Observation]:
         """Decide the processes still running at the end of a recording."""
         actions = self._follow(self._reorder.flush())
         return actions + self._decide(self._processes.flush())
 
-    def _follow(self, events: Iterable[tuple[RawEvent, AuditEvent]]) -> list[Action]:
-        actions: list[Action] = []
+    def _follow(self, events: Iterable[tuple[RawEvent, AuditEvent]]) -> list[Observation]:
+        found: list[Observation] = []
         for event, audit in events:
             complete = self._processes.add(event.host, event.time, audit, event.fingerprint)
-            actions += self._decide(complete)
-        return actions
+            if audit.call is Call.CONNECT and audit.peer:
+                found += self._departure(event, audit, *audit.peer)
+            found += self._decide(complete)
+        return found
+
+    def _departure(
+        self, event: RawEvent, audit: AuditEvent, address: str, port: int
+    ) -> Iterable[SshDeparture]:
+        """Reported at once: the login it leads to is about to appear elsewhere."""
+        fields = audit.first("SYSCALL") or {}
+        process = self._processes.find(event.host, int(fields["pid"]))
+        if process and port and self._commands.is_ssh_client(process):
+            yield SshDeparture(
+                time=event.time,
+                host=event.host,
+                login_session=process.session,
+                destination=self._inventory.name_of(address) or address,
+            )
 
     def _apply(
         self, rule: Rule, event: RawEvent, fields: dict[str, str | None], peer_host: str | None
-    ) -> list[Action]:
+    ) -> list[Observation]:
         if rule.action is None:
             self.coverage.ignored[rule.id] += 1
             return []
@@ -103,13 +129,14 @@ class Mapper:
             host=event.host,
             origin=peer_host or fields.get("peer"),
             account=fields.get("account"),
+            process=event.process,
             rule=rule.id,
             evidence=event.fingerprint,
         )
         return [action] * event.repeat
 
-    def _decide(self, processes: Iterable[Process]) -> list[Action]:
-        actions: list[Action] = []
+    def _decide(self, processes: Iterable[Process]) -> list[Observation]:
+        actions: list[Observation] = []
         for process in processes:
             verdict = self._commands.map(process)
             if verdict.ignored:

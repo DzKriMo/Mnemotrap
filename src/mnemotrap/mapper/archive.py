@@ -26,5 +26,6 @@ def read_archive(path: Path) -> Iterator[RawEvent]:
 
 def map_archive(mapper: Mapper, path: Path) -> list[Action]:
     """All actions in a recording, in the order they happened."""
-    actions = [action for event in read_archive(path) for action in mapper.map(event)]
-    return sorted(actions + mapper.flush(), key=lambda action: action.time)
+    found = [item for event in read_archive(path) for item in mapper.map(event)]
+    actions = [item for item in found + mapper.flush() if isinstance(item, Action)]
+    return sorted(actions, key=lambda action: action.time)

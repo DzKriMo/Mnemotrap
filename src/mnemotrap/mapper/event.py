@@ -8,7 +8,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-SYSLOG_HEADER = re.compile(r"^(?:\d{4}-\S+|\w{3} [ \d]\d [\d:]{8}) \S+ [^\s:\[]+(?:\[\d+\])?: ")
+SYSLOG_HEADER = re.compile(
+    r"^(?:\d{4}-\S+|\w{3} [ \d]\d [\d:]{8}) \S+ [^\s:\[]+(?:\[(?P<process>\d+)\])?: "
+)
 SYSLOG_REPEAT = re.compile(r"^message repeated (\d+) times: \[ ?(.*)\]$")
 AUDIT_HEADER = re.compile(r"^type=(\S+) msg=audit\((\d+\.\d+):\d+\):")
 AUDIT_KEY = re.compile(r'\bkey="([^"]+)"')
@@ -23,7 +25,10 @@ class RawEvent:
     """Coarse event type, used to group unmapped events."""
     message: str
     time: datetime
+    received: datetime
+    """When the Wazuh manager got the event."""
     fingerprint: str
+    process: int | None = None
     repeat: int = 1
 
     @classmethod
@@ -42,6 +47,7 @@ class RawEvent:
                 kind=f"audit:{record_type}" + (f":{key[1]}" if key else ""),
                 message=line,
                 time=datetime.fromtimestamp(float(seconds), UTC),
+                received=datetime.fromisoformat(record["timestamp"]),
                 fingerprint=fingerprint,
             )
 
@@ -49,7 +55,8 @@ class RawEvent:
         source = header.get("program_name", "unknown")
         if line.startswith("ossec: "):
             source = "wazuh"
-        message = SYSLOG_HEADER.sub("", line, count=1)
+        prefix = SYSLOG_HEADER.match(line)
+        message = line[prefix.end() :] if prefix else line
         repeat = 1
         if repeated := SYSLOG_REPEAT.match(message):
             repeat, message = int(repeated[1]), repeated[2]
@@ -59,7 +66,9 @@ class RawEvent:
             kind=f"syslog:{source}",
             message=message,
             time=_syslog_time(header.get("timestamp"), record["timestamp"]),
+            received=datetime.fromisoformat(record["timestamp"]),
             fingerprint=fingerprint,
+            process=int(prefix["process"]) if prefix and prefix["process"] else None,
             repeat=repeat,
         )
 

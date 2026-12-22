@@ -1,4 +1,9 @@
-"""The canonical action: what an attacker did, to what, and whether it worked."""
+"""What the mapper reports: actions, and the facts that link them.
+
+An action says what an attacker did, to what, and whether it worked. The two
+link types carry no behaviour. They let the sessioniser follow one attacker
+from login to login.
+"""
 
 from __future__ import annotations
 
@@ -45,6 +50,8 @@ class Action(BaseModel):
     account: str | None = None
     login_session: str | None = None
     """Audit session number, for actions seen inside a login on `host`."""
+    process: int | None = None
+    """Process number, for logins: the server process that accepted them."""
     rule: str
     """Mapping rule that produced the action."""
     evidence: str
@@ -53,3 +60,29 @@ class Action(BaseModel):
     @property
     def pair(self) -> tuple[Verb, str]:
         return self.verb, self.target
+
+
+class LoginOpened(BaseModel):
+    """A login got its audit session number."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    time: AwareDatetime
+    host: str
+    process: int
+    login_session: str
+
+
+class SshDeparture(BaseModel):
+    """An SSH client inside a login session connected to another machine."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    time: AwareDatetime
+    host: str
+    login_session: str
+    destination: str
+    """Host name if the destination is monitored, otherwise its address."""
+
+
+Observation = Action | LoginOpened | SshDeparture
