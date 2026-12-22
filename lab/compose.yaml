@@ -21,8 +21,12 @@ services:
     hostname: wazuh
     networks:
       lab: {ipv4_address: 10.77.0.5}
+    depends_on:
+      vault-01: {condition: service_healthy}
     volumes:
       - ./manager/ossec.conf:/wazuh-config-mount/etc/ossec.conf:ro
+      - ./manager/rules/local_rules.xml:/wazuh-config-mount/etc/rules/local_rules.xml:ro
+      - decoy-logs:/decoy-logs:ro
       - wazuh-logs:/var/ossec/logs
     healthcheck:
       test: [CMD-SHELL, "/var/ossec/bin/wazuh-control status | grep -q 'wazuh-remoted is running'"]
@@ -73,6 +77,31 @@ services:
     networks:
       lab: {ipv4_address: 10.77.0.16}
 
+  # A fake SSH server. Real users have no reason to go there, and only bait
+  # leads to it.
+  vault-01:
+    image: cowrie/cowrie@sha256:fc0be12a90824fbda8d0b943a1402f23f75c001371b71b4021d7eef5fdbdddb6
+    hostname: vault-01
+    sysctls: {net.ipv4.ip_unprivileged_port_start: 0}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    networks:
+      lab: {ipv4_address: 10.77.0.20}
+    volumes:
+      - ./decoy/cowrie.cfg:/cowrie/cowrie-git/etc/cowrie.cfg:ro
+      - ./decoy/userdb.txt:/cowrie/cowrie-git/etc/userdb.txt:ro
+      - decoy-logs:/cowrie/cowrie-git/var/log/cowrie
+    healthcheck:
+      # Wazuh only looks for the log file when it starts.
+      test:
+        - CMD
+        - /cowrie/cowrie-env/bin/python3
+        - -c
+        - "import os, socket; os.stat('var/log/cowrie/cowrie.json'); socket.create_connection(('127.0.0.1', 22), 2)"
+      interval: 3s
+      start_period: 60s
+
   attacker:
     build: ./attacker
     image: mnemotrap/lab-attacker
@@ -93,5 +122,6 @@ networks:
           gateway: 10.77.0.1
 
 volumes:
+  decoy-logs:
   wazuh-logs:
   attacker-logs:

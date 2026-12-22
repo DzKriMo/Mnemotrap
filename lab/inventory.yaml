@@ -2,23 +2,25 @@
 #
 # `sensitive` must list the same paths as the watch_path calls in
 # lab/host/rootfs/usr/local/lib/lab/roles: reading a file below them is a
-# `collect` action.
+# `collect` action. Bait goes to the notes folders, and is watched when planted.
 hosts:
   web-01:
     address: 10.77.0.11
-    sensitive: [/srv/data, /opt/backup, /srv/range]
+    sensitive: [/srv/data, /opt/backup, /srv/range, /home/*/notes]
   file-01:
     address: 10.77.0.12
-    sensitive: [/srv/data, /srv/range]
+    sensitive: [/srv/data, /srv/range, /home/*/notes]
   jump-01:
     address: 10.77.0.13
-    sensitive: [/home/intern/notes, /srv/range]
+    sensitive: [/srv/range, /home/*/notes]
   app-01:
     address: 10.77.0.14
-    sensitive: [/srv/range]
+    sensitive: [/srv/range, /home/*/notes]
   db-01:
     address: 10.77.0.15
-    sensitive: [/srv/range]
+    sensitive: [/srv/range, /home/*/notes]
   mail-01:
     address: 10.77.0.16
-    sensitive: [/srv/range]
+    sensitive: [/srv/range, /home/*/notes]
+  vault-01:  # the decoy
+    address: 10.77.0.20

@@ -1,5 +1,8 @@
 # Helpers for the role scripts. Sourced, not executed.
 
+# Sets of accounts for the attacks on the trap, see roles/jump.sh.
+TEAMS=30
+
 add_account() {
     local name=$1 password=$2
     id "$name" > /dev/null 2>&1 || useradd --create-home --shell /bin/bash "$name"

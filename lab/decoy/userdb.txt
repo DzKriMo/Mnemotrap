@@ -1,0 +1,3 @@
+# Only accounts that look like bait get in, whatever the number. Everything else
+# is refused, so that the decoy does not give itself away by accepting anything.
+/^backup-[0-9a-f]{6}$/:x:/^[A-Za-z0-9]{16}$/

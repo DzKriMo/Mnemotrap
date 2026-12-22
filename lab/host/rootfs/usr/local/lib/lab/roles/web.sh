@@ -21,5 +21,16 @@ write_file /etc/sudoers.d/deploy root:root 0440 <<'EOF'
 deploy ALL=(root) /usr/bin/cat /srv/data/site/*
 EOF
 
+for number in $(seq -w "$TEAMS"); do
+    add_account "deploy$number" "Dep1oy-web"
+    write_file "/home/deploy$number/notes/backup.txt" "deploy$number:deploy$number" 0640 <<EOF
+Nightly copies go to the file server.
+Account: copy$number@file-01
+Password: B4ckup-2026
+EOF
+    chown "deploy$number:" "/home/deploy$number/notes"
+    watch_path "/home/deploy$number/notes"
+done
+
 watch_path /opt/backup
 watch_path /srv/data

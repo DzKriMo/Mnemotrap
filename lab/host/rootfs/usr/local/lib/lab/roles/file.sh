@@ -16,4 +16,8 @@ contract,party
 C-01,Sample Supplier
 EOF
 
+for number in $(seq -w "$TEAMS"); do
+    add_account "copy$number" "B4ckup-2026"
+done
+
 watch_path /srv/data

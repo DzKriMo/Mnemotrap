@@ -1,0 +1,22 @@
+<!-- Nobody has a reason to use the decoy, so any login attempt there is serious. -->
+<group name="mnemotrap,decoy,">
+  <rule id="100200" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="eventid">^cowrie\.</field>
+    <description>Decoy: details of a connection.</description>
+  </rule>
+
+  <rule id="100201" level="12">
+    <if_sid>100200</if_sid>
+    <field name="eventid">^cowrie\.login\.failed$</field>
+    <description>Decoy: login attempt as $(username) from $(src_ip).</description>
+    <mitre><id>T1021.004</id></mitre>
+  </rule>
+
+  <rule id="100202" level="14">
+    <if_sid>100200</if_sid>
+    <field name="eventid">^cowrie\.login\.success$</field>
+    <description>Decoy: bait account $(username) used from $(src_ip).</description>
+    <mitre><id>T1078</id></mitre>
+  </rule>
+</group>

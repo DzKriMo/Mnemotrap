@@ -14,10 +14,18 @@ class Host(BaseModel):
 
     address: IPv4Address
     sensitive: tuple[str, ...] = ()
-    """Paths whose files are protected. auditd must watch the same paths."""
+    """Paths whose files are protected. auditd must watch the same paths. A star
+    stands for one folder name."""
 
     def is_sensitive(self, path: str) -> bool:
-        return any(path == root or path.startswith(root + "/") for root in self.sensitive)
+        return any(_is_below(root, path) for root in self.sensitive)
+
+
+def _is_below(root: str, path: str) -> bool:
+    wanted, found = root.split("/"), path.split("/")
+    return len(found) >= len(wanted) and all(
+        name in ("*", part) for name, part in zip(wanted, found, strict=False)
+    )
 
 
 class Inventory(BaseModel):
