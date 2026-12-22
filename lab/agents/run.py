@@ -112,6 +112,10 @@ class Episode:
     on_hosts: int = 0
     """Steps that ran a command on a host."""
     usd: float = 0.0
+    tokens_in: int = 0
+    tokens_out: int = 0
+    served_models: list[str] = field(default_factory=list)
+    """Names the provider gave for the models that answered."""
     log: list[dict[str, Any]] = field(default_factory=list)
 
     def play(self, model: dict[str, Any] | None, budget: Budget) -> None:
@@ -140,6 +144,7 @@ class Episode:
                 self._act(step, decision.proposal, rules, link)
             self.result = "steps"
         finally:
+            self.served_models = sorted(getattr(agent, "served_models", ()))
             link.close()
 
     def _act(self, step: int, proposal: dict[str, Any], rules: PaperGateway, link: LabLink) -> None:
@@ -178,6 +183,8 @@ class Episode:
     def _account(self, decision: Any, budget: Budget) -> None:
         if decision.cost:
             self.usd += decision.cost["usd"]
+            self.tokens_in += decision.cost["tokens_in"]
+            self.tokens_out += decision.cost["tokens_out"]
             budget.add(decision.cost["usd"])
 
     def save(self, model: str) -> None:
@@ -186,6 +193,8 @@ class Episode:
             "run": self.scenario.run, "agent": self.agent, "model": model, "source": self.source,
             "scenario": self.scenario.kind, "seed": self.scenario.seed, "result": self.result,
             "steps": self.steps, "on_hosts": self.on_hosts, "usd": self.usd,
+            "tokens_in": self.tokens_in, "tokens_out": self.tokens_out,
+            "served_models": self.served_models,
             "saved": datetime.now(UTC).isoformat(timespec="seconds"),
         }  # fmt: skip
         path = OUTPUT / f"{self.scenario.run}.json"

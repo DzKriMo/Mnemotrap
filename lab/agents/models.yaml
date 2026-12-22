@@ -11,9 +11,13 @@ fake:
 
 # Prices per million tokens from https://api-docs.deepseek.com/quick_start/pricing
 # on 2026-12-22, at the peak rate, so the spending limit errs on the safe side.
-deepseek-flash:
+#
+# deepseek-chat is the name the paper used. On 2026-12-22 deepseek-flash answered
+# to it, without reasoning. Under its own name the same model reasons first, which
+# costs twice as much and is cut off by max_tokens.
+deepseek-chat:
   provider: deepseek
-  model_id: deepseek-flash
+  model_id: deepseek-chat
   temperature: 0.2
   max_tokens: 300
   belief_probe_every: 0
