@@ -24,3 +24,36 @@ deepseek-chat:
   cache_mode: live
   usd_per_mtok_in: 0.30
   usd_per_mtok_out: 1.20
+
+# Models of the paper, through OpenRouter. Prices from https://openrouter.ai/models
+# on 2026-12-23. Settings as in the paper, but without belief probes.
+gpt-4.1-nano:
+  provider: openrouter
+  model_id: openai/gpt-4.1-nano
+  temperature: 0.2
+  max_tokens: 300
+  belief_probe_every: 0
+  cache_mode: live
+  usd_per_mtok_in: 0.10
+  usd_per_mtok_out: 0.40
+
+qwen3-30b:
+  provider: openrouter
+  model_id: qwen/qwen3-30b-a3b-instruct-2507
+  temperature: 0.2
+  max_tokens: 300
+  belief_probe_every: 0
+  cache_mode: live
+  usd_per_mtok_in: 0.10
+  usd_per_mtok_out: 0.30
+
+# Reasons before it answers, which counts as output.
+claude-haiku-5.5:
+  provider: openrouter
+  model_id: anthropic/claude-haiku-5.5
+  temperature: 0.2
+  max_tokens: 1200
+  belief_probe_every: 0
+  cache_mode: live
+  usd_per_mtok_in: 0.10
+  usd_per_mtok_out: 0.50
