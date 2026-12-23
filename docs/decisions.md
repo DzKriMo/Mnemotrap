@@ -439,3 +439,47 @@ the scanner that is listed for the decoy can make one without leaving its job.
 
 People cannot be listed. Nothing prevents it technically, but an administrator does
 a bit of everything, so an entry for one would have to allow everything.
+
+## 30. Alarms go back to Wazuh, scores do not
+
+2026-12-23
+
+The decoy already raised an alert in Wazuh, but it could only say that somebody
+logged in there. Mnemotrap knows which session it was, where it came from and what
+it did before, and now says so in Wazuh as well.
+
+It reports what is certain or worth a look: bait that was used, an attempt at the
+decoy, and a known job that does something else. A high score is not reported. In
+140 runs of everyday work it would have raised 76 false alarms.
+
+The events go through the Wazuh API, which the actuator uses for bait anyway. No
+other service needs a connection to the manager. Wazuh marks such events with a
+location of their own, and the rules ask for it. Otherwise an attacker could write
+alarms into the log of a host they control. Tried on a lab host: Wazuh reads the
+forged lines and raises nothing.
+
+An alarm is recorded after Wazuh has taken it, the other way round from bait. Two
+alarms for one attacker are better than none, two baits are not.
+
+The alert for a refused login on the decoy went down from level 12 to 5. It cannot
+tell a listed scanner from an attacker, and Mnemotrap now raises its own.
+
+Tried on 2026-12-23: five attackers who used bait, two of them from a new address,
+and an ordinary user, a backup and a scanner. Wazuh got eight alarms, 2.9 to 6.4
+seconds after the act, and none about the last three. An attempt at the decoy while
+the API was off was reported once it was back.
+
+## 31. A restarted host begins its numbers again
+
+2026-12-23
+
+Audit session numbers, process numbers and audit serial numbers start from the
+beginning when a host restarts. Mnemotrap kept the old ones. After the servers had
+been recreated during a test, 120 of 288 actions were lost and 12 went to an
+attacker who was long gone. With alarms that name a session this matters even more.
+
+A restart shows in the audit log: the serial number falls although time has moved
+on. The mapper then forgets the processes of that host. The sessioniser forgets the
+owner of a login number when the number is given out again. On the recording of
+that test, every attacker now has exactly the actions of its own log. Six older
+recordings, without a restart, give the same result as before.

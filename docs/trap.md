@@ -25,6 +25,8 @@ comes back to the password, one who forgets does not.
    nobody has a reason to try. The dashboard lists these apart, because they prove
    less. They show that somebody went for the decoy, not that a note was read
    (decision 27).
+7. Mnemotrap tells Wazuh [which session was caught](../deploy/README.md#alarms-in-wazuh),
+   where it came from and what it did before.
 
 An attacker that moves on without reading gets another bait on the next host, up
 to three. If the login is used from an address never seen before, the account
@@ -209,9 +211,9 @@ python -m mnemotrap.evaluation.deception data/trap/trap.json data/trap/steps.jso
   placed by the attacker leads nowhere the attacker could not go. Tried on a lab
   host: path tricks, the root account, shell commands in the account name and in
   the password, and links to files of root. All were refused.
-- The Wazuh account of the actuator can list agents and start active responses,
-  nothing else. `lab/lab.sh` creates it with a random password and also replaces
-  the well-known default passwords of the API.
+- The Wazuh account of the actuator can list agents, start active responses and
+  send events, nothing else. `lab/lab.sh` creates it with a random password and
+  also replaces the well-known default passwords of the API.
 - The decoy accepts only accounts that look like bait, does not forward
   connections, and has no route out of the lab. Passwords typed there are not
   stored by Mnemotrap, in case somebody enters a real one.
