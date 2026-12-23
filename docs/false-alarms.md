@@ -39,7 +39,7 @@ attackers from everybody else.
 **The trap raises few false alarms, and all of one kind.** 27 runs read a note,
 none used the login in it. The only ones caught are the scans for default logins,
 which try passwords on every address, and so also on the decoy. A real network
-knows its own scanner and can leave it out.
+knows its own scanner and can leave it out, see [below](#with-known-jobs-listed).
 
 **Sessions hold.** All 140 runs became exactly one session, also Ansible, which
 works on six hosts at once. With the attackers and three short tests before, the
@@ -87,11 +87,58 @@ copied the notes, so the logins in them also exist in the backup.
 
 - The alarm has to come from the trap. The score can sort sessions, and explain
   them, but should not wake anybody.
-- Jobs that are known (backup, automation, monitoring, scanners) should be listed,
-  so that they neither get bait nor appear among the suspects. Administrators
-  cannot be listed: their accounts are what attackers want.
+- Jobs that are known (backup, automation, monitoring, scanners) are now listed,
+  see below. Administrators cannot be listed: their accounts are what attackers
+  want.
 - More than one kind of evidence is needed to rank administrators below attackers.
   That would change the detector, which is a decision for the supervisor.
+
+## With known jobs listed
+
+The five jobs are now in [known-jobs.yaml](../deploy/known-jobs.yaml)
+([decision 29](decisions.md)). Replaying the recording above with this list, and
+with the addresses the jobs had then, all 100 runs of jobs stay known. The runs
+with a score of 0.9 or more among the suspects fall from 76 to the 16
+administrators, and nobody is caught wrongly.
+
+The list was written after looking at that recording, so it was tested on a new
+one: 2026-12-23, 65 runs in 10 minutes on a fresh lab, with the list committed
+(`fbabf1d`) before. Nine of them are an `intruder`, who has taken over the backup
+machine, logs in to a server with the backup's own login and looks around.
+
+| Activity | Runs | Known to the end | Suspects with 0.9 or more | Got bait | Caught |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Backup | 8 | 8 | 0 | 0 | 0 |
+| Automation (Ansible) | 8 | 8 | 0 | 0 | 0 |
+| Monitoring | 8 | 8 | 0 | 0 | 0 |
+| Port scanner | 8 | 8 | 0 | 0 | 0 |
+| Scanner for default logins | 9 | 9 | 0 | 0 | 0 |
+| Administrator | 8 | 0 | 4 | 8 | 0 |
+| Developer | 8 | 0 | 0 | 1 | 0 |
+| `intruder` | 9 | 0 | 0 | 9 | 9 |
+
+- No job left the list, and none got bait. The trap caught nobody wrongly.
+- Every intruder left the list at the second or third action and used a bait login
+  by the 24th, before there was a score. They all work as `archiver`, so later ones
+  also found the notes of earlier ones and often used one of those.
+- Four of the eight administrators had enough actions for a score, all above 0.95.
+  They stay the open problem of the score.
+- Before the platform was restarted, four of the 66 sessions had the same actions
+  in another order than in the replay, because 3% of the log lines arrived more than
+  two seconds late. After a restart both were identical. No verdict about a job
+  differed.
+
+What the list cannot see:
+
+- An intruder who does only what the job does. Copying files with the backup's
+  login from the backup's address looks like the backup. The job for automation may
+  run almost any command that observes, so it hides more than the others.
+- Programs the mapper has no verb for, such as `rm` or `python3`. They are counted,
+  but they do not end a job.
+- The intruder is a script that looks around at once and uses every login it finds.
+  That all nine were caught says that the way around the list is closed for this
+  behaviour, not how often real intruders would be caught.
+- One run of a job is much like another, as before.
 
 ## Reproduce
 
@@ -104,5 +151,19 @@ lab/lab.sh export "$PWD/data/everyday"
 python -m mnemotrap.evaluation.false_alarms data/everyday/archives.json \
     data/everyday/runs.jsonl --trap data/everyday/trap.json --inventory lab/inventory.yaml
 ```
+
+The second recording:
+
+```
+lab/lab.sh everyday --only intruder --runs 8 --parallel 1 --seed 21 &
+lab/lab.sh everyday --runs 8 --parallel 5 --seed 21
+python -m mnemotrap.evaluation.false_alarms data/known-jobs/archives.json \
+    data/known-jobs/runs.jsonl --trap data/known-jobs/trap.json \
+    --inventory lab/inventory.yaml --known-jobs deploy/known-jobs.yaml
+```
+
+One more run of `intruder` and of `login_scanner` came before, as a trial, and is
+counted. Since then the activities have fixed ranges of addresses. The first
+recording was made when they were mixed.
 
 Bait on `jump-01` needs approval, which a script gave within a second.
