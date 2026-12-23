@@ -15,6 +15,11 @@ export interface Session {
   label: Label;
   /** State of its bait, "read" once it was read, or "caught". */
   trap: string | null;
+  /** Name of the listed job it comes from. */
+  job: string | null;
+  /** The first action that was not part of that job. */
+  left_job_at: number | null;
+  is_known_job: boolean;
 }
 
 export interface Action {

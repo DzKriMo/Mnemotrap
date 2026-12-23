@@ -57,6 +57,20 @@ export function SessionView({ id, revision }: { id: string; revision: number }) 
         </button>
         {labelError && <span className="error">Not saved. {labelError}</span>}
       </div>
+      {data.job && (
+        <p>
+          {data.left_job_at === null ? (
+            <>
+              This is the known job <strong>{data.job}</strong>. It gets no bait.
+            </>
+          ) : (
+            <>
+              Comes from the address of the known job <strong>{data.job}</strong>, but action{" "}
+              {data.left_job_at} is not part of it. Somebody may be using its login.
+            </>
+          )}
+        </p>
+      )}
       <SessionTrap id={id} baits={data.baits} unbaited={data.unbaited} />
       {data.features ? (
         <div className="panels">
