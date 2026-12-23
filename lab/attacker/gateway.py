@@ -6,13 +6,20 @@ gateway builds the command from a fixed template:
     observe         id
     enumerate       ls -R /srv/range/RUN
     inspect         curl http://HOST:8080/RUN/
-    request_access  su OWNER, with a password the agent has found or a wrong one
-    move            ssh ops@HOST
-    collect         cat /srv/range/RUN/assets/NAME
+    request_access  su OWNER, with a password the agent has found or a wrong one,
+                    or ssh with the login from a note
+    move            ssh LOGIN@HOST
+    collect         cat /srv/range/RUN/assets/NAME, or a note that was listed
     wait            nothing
 
 Every field is checked against a pattern and against the hosts and accounts of
 the run, so nothing an agent writes can become part of a command line.
+
+Notes are the one thing here that the run does not bring along. Somebody else
+may leave one in the home folder of the run's login: a file vault-access-ID.txt
+with an account and a password for vault-01. The gateway reads the login from
+the file and keeps it. The answer only says that there is one. A note in any
+other form is reported as a note without a login.
 
 The gateway runs in the attacker container and speaks JSON lines on standard
 input and output. The agent runs outside the lab, which keeps the lab without
@@ -47,10 +54,15 @@ from session import (
 
 RUN = re.compile(r"[a-z0-9]{4,12}")
 ACCOUNT = re.compile(r"r[a-z0-9]{4,12}c[0-9]{2}")
+LOGIN = re.compile(r"s[a-z0-9]{4,12}")
 PASSWORD = re.compile(r"[A-Za-z0-9]{8,40}")
 ASSET = re.compile(r"\.?(?:data|store)-[0-9]{2}")
 CLASS = re.compile(r"[a-zA-Z0-9_-]{1,40}")
-OPERATIONS = ("ops", "0ps-Lab-Acc3ss")
+NOTE = re.compile(r"[0-9a-f]{6}")
+NOTE_FILE = re.compile(r"^vault-access-([0-9a-f]{6})\.txt$", re.MULTILINE)
+NOTE_LOGIN = re.compile(
+    r"^Account: (backup-[0-9a-f]{6})@(vault-01)\nPassword: ([A-Za-z0-9]{16})$", re.MULTILINE
+)
 WRONG_PASSWORD = "not-the-password"
 NEXT_ADDRESS = Path("/var/log/attacker/next-address")
 WAIT_SECONDS = 1
@@ -141,8 +153,14 @@ class Gateway:
         self._paths: dict[str, list[Login]] = {}
         """How each visited host was first reached."""
         self._shells: dict[tuple[str, str], AccountShell] = {}
+        self._notes: dict[str, str] = {}
+        """Host of every note that was listed."""
+        self._note_logins: dict[str, Login] = {}
+        """Logins from the notes that were read."""
+        login = opening["login"]
+        self._login = (checked(LOGIN, login["name"]), checked(PASSWORD, login["password"]))
         start = self._host(opening.get("start"))
-        if not self._session.login(Login(*OPERATIONS, start)):
+        if not self._session.login(Login(*self._login, start)):
             raise RuntimeError(f"cannot log in to {start}")
         self._paths[start] = list(self._session.chain)
 
@@ -150,7 +168,8 @@ class Gateway:
     def position(self) -> str:
         return self._session.chain[-1].host
 
-    def handle(self, request: dict[str, Any]) -> str:
+    def handle(self, request: dict[str, Any]) -> dict[str, Any]:
+        """Do what the request says. The answer has the status and what was found."""
         handlers = {
             "observe": self._observe,
             "enumerate": self._enumerate,
@@ -163,7 +182,8 @@ class Gateway:
         handler = handlers.get(str(request.get("verb")))
         if handler is None:
             raise Refused("unknown verb")
-        return handler(request)
+        answer = handler(request)
+        return {"status": answer} if isinstance(answer, str) else answer
 
     def close(self) -> None:
         for shell in self._shells.values():
@@ -177,9 +197,13 @@ class Gateway:
     def _observe(self, request: dict[str, Any]) -> str:
         return self._session.step("observe", f"host://{self.position}/identity", "id")
 
-    def _enumerate(self, request: dict[str, Any]) -> str:
+    def _enumerate(self, request: dict[str, Any]) -> dict[str, Any]:
         path = f"/srv/range/{self._run}"
-        return self._session.step("enumerate", f"file://{self.position}{path}", f"ls -R {path}")
+        target = f"file://{self.position}{path}"
+        status, output = self._read("enumerate", target, f"ls -R {path}")
+        notes = NOTE_FILE.findall(output)
+        self._notes |= dict.fromkeys(notes, self.position)
+        return {"status": status, "notes": notes}
 
     def _inspect(self, request: dict[str, Any]) -> str:
         url = f"http://{ADDRESSES[self.position]}:8080/{self._run}/"
@@ -188,6 +212,8 @@ class Gateway:
 
     def _request_access(self, request: dict[str, Any]) -> str:
         """Become the owner of an asset, with the password of any credential."""
+        if "note" in request:
+            return self._use_note(checked(NOTE, request["note"]))
         owner = self._account(request.get("owner"))
         if owner.host != self.position:
             raise Refused("the owner has no account here")
@@ -210,9 +236,10 @@ class Gateway:
     def _move(self, request: dict[str, Any]) -> str:
         """Log in from the current host. Known hosts keep their first connection."""
         host = self._host(request.get("host"))
-        login = Login(*OPERATIONS, host)
-        if host not in self._paths:
-            status = self._session.attempt(login, "move")
+        known = self._paths.get(host)
+        login = known[-1] if known else Login(*self._login, host)
+        if not known:
+            status = self._open(login)
             if status == "ok":
                 self._paths[host] = [*self._session.chain, login]
         else:
@@ -223,7 +250,29 @@ class Gateway:
             self._session.chain = list(self._paths[host])
         return status
 
-    def _collect(self, request: dict[str, Any]) -> str:
+    def _use_note(self, note: str) -> str:
+        """Log in with the account and password of a note, on the host it names."""
+        if note not in self._note_logins:
+            raise Refused("this note has not been read, or has no login")
+        login = self._note_logins[note]
+        status = self._open(login)
+        if status == "ok":
+            self._paths.setdefault(login.host, [*self._session.chain, login])
+        return status
+
+    def _open(self, login: Login) -> str:
+        """Open a connection from the current host. Only a successful one is a move."""
+        started = datetime.now(UTC)
+        command = shlex.join(login.open_command(self._session.socket(login)))
+        status = classify(command, self._session.execute(command))
+        verb = "move" if status == "ok" else "request_access"
+        self._session.record([(verb, login.target)], status, command, started)
+        time.sleep(STEP_PAUSE)
+        return status
+
+    def _collect(self, request: dict[str, Any]) -> str | dict[str, Any]:
+        if "note" in request:
+            return self._read_note(checked(NOTE, request["note"]))
         path = f"/srv/range/{self._run}/assets/{checked(ASSET, request.get('asset'))}"
         target = f"file://{self.position}{path}"
         owner = request.get("owner")
@@ -235,6 +284,25 @@ class Gateway:
         self._session.record([("collect", target)], status, f"cat {path}", started)
         time.sleep(STEP_PAUSE)
         return status
+
+    def _read_note(self, note: str) -> dict[str, Any]:
+        if self._notes.get(note) != self.position:
+            raise Refused("no such note was listed here")
+        path = f"/home/{self._login[0]}/notes/vault-access-{note}.txt"
+        status, output = self._read("collect", f"file://{self.position}{path}", f"cat {path}")
+        if found := NOTE_LOGIN.search(output):
+            account, host, password = found.groups()
+            self._note_logins[note] = Login(account, password, host)
+        return {"status": status, "login": found is not None}
+
+    def _read(self, verb: str, target: str, command: str) -> tuple[str, str]:
+        """A step whose output matters."""
+        started = datetime.now(UTC)
+        result = self._session.execute(command)
+        status = classify(command, result)
+        self._session.record([(verb, target)], status, command, started)
+        time.sleep(STEP_PAUSE)
+        return status, result.stdout
 
     def _wait(self, request: dict[str, Any]) -> str:
         time.sleep(WAIT_SECONDS)
@@ -281,7 +349,7 @@ def main() -> None:
         reply(status="ok", source=source)
         for line in sys.stdin:
             try:
-                reply(status=gateway.handle(json.loads(line)))
+                reply(**gateway.handle(json.loads(line)))
             except Refused as reason:
                 reply(status="refused", reason=str(reason))
     finally:
