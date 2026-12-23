@@ -74,8 +74,11 @@ case "${1:-}" in
     export)
         directory=${2:?directory}
         mkdir -p "$directory"
-        docker compose exec -T wazuh cat /var/ossec/logs/archives/archives.json \
-            > "$directory/archives.json"
+        # Wazuh starts a new file at midnight UTC and compresses the old one.
+        docker compose exec -T -w /var/ossec/logs/archives wazuh bash -c '
+            find 2* -name "*.json*" ! -name "*.sum" ! -samefile archives.json -printf "%T@ %p\n" |
+                sort -n | cut -d" " -f2 | xargs -r zcat -f
+            cat archives.json' > "$directory/archives.json"
         docker compose exec -T attacker cat /var/log/attacker/steps.jsonl \
             > "$directory/steps.jsonl"
         wc -l "$directory"/*.json*
