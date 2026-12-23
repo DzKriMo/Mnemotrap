@@ -91,6 +91,12 @@ case "${1:-}" in
         ;;
     down)
         docker compose -f compose.yaml -f compose.dashboard.yaml down --volumes
+        # Docker keeps a volume that is in use, and the next lab would start with it.
+        if docker volume inspect mnemotrap-lab_wazuh-logs > /dev/null 2>&1; then
+            echo "error: the platform still uses the logs of this lab. Run" \
+                "deploy/platform.sh reset, then lab/lab.sh down again" >&2
+            exit 1
+        fi
         ;;
     *)
         sed -n '2,12s/^# \{0,1\}//p' lab.sh
