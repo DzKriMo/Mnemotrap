@@ -143,6 +143,20 @@ class TrapStore:
             or any(touch["session_id"] == session_id for touch in bait["touches"])
         ]
 
+    def unbaited(self, session_id: str | None = None) -> list[dict[str, Any]]:
+        """Who tried to log in to the decoy without bait: since when, how often, and
+        with which account first. All sessions, or only the given one."""
+        return self._all(
+            "SELECT session_id, origin, min(time) AS time, count(*) AS attempts, "
+            "(array_agg(account ORDER BY sequence))[1] AS account "
+            "FROM actions JOIN sessions ON sessions.id = session_id "
+            "WHERE rule = 'decoy-login' AND target NOT IN (SELECT login_target FROM baits) "
+            "AND (%s::text IS NULL OR session_id = %s) "
+            "GROUP BY session_id, origin ORDER BY time DESC",
+            session_id,
+            session_id,
+        )
+
     def log(self, limit: int = 200) -> list[dict[str, Any]]:
         return self._all("SELECT * FROM trap_log ORDER BY id DESC LIMIT %s", limit)
 

@@ -284,6 +284,39 @@ def test_using_bait_marks_the_user_and_the_one_it_was_for(
     assert [touch["kind"] for touch in found["touches"]] == ["read", "used"]
 
 
+def test_whoever_tries_the_decoy_without_bait_is_caught(
+    settings: Settings, store: Store, inventory: Inventory, client: TestClient
+) -> None:
+    deliver(settings, gzip.decompress(RECORDING.read_bytes()).decode().splitlines())
+    work(store, inventory)
+    knocker, reader, user = (row["id"] for row in store.sessions()[-3:])
+    bait = new_bait(store, reader, "approved")
+    logins = (
+        (knocker, 901, "ssh://root@vault-01", "root"),
+        (knocker, 902, "ssh://admin@vault-01", "admin"),
+        (user, 903, bait.login_target, f"backup-{bait.id}"),
+    )
+    with connect(DATABASE_URL) as connection:
+        for session_id, sequence, target, account in logins:
+            connection.execute(
+                "INSERT INTO actions"
+                " (session_id, sequence, time, verb, target, status, host, account, rule, raw)"
+                " VALUES (%s, %s, %s, 'x', %s, 'denied', 'vault-01', %s, 'decoy-login', 'x')",
+                (session_id, sequence, NOW, target, account),
+            )
+    states = {row["id"]: row["trap"] for row in store.sessions()}
+    assert (states[knocker], states[reader], states[user]) == ("caught",) * 3
+    assert sum(state == "caught" for state in states.values()) == 3
+    [unbaited] = client.get("/api/trap").json()["unbaited"]
+    assert (unbaited["session_id"], unbaited["attempts"], unbaited["account"]) == (
+        knocker,
+        2,
+        "root",
+    )
+    assert client.get(f"/api/sessions/{knocker}").json()["unbaited"] == unbaited
+    assert client.get(f"/api/sessions/{user}").json()["unbaited"] is None
+
+
 def test_a_malformed_event_is_skipped(
     settings: Settings, store: Store, inventory: Inventory
 ) -> None:

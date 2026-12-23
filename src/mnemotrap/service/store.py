@@ -45,13 +45,16 @@ SAVE_COVERAGE = """
     ON CONFLICT (outcome, kind) DO UPDATE SET
         count = excluded.count, example = excluded.example
 """
-# A session is caught when it uses bait, or when somebody uses the bait that only
-# this session was given: then both are the same attacker, or work together.
+# A session is caught when it tries to log in to the decoy, with bait or without, or
+# when somebody uses the bait that only this session was given: then both are the
+# same attacker, or work together.
 SESSIONS = """
     SELECT * FROM (
         SELECT sessions.*, CASE
             WHEN EXISTS (SELECT FROM bait_touches WHERE kind = 'used'
-                         AND sessions.id IN (session_id, owner_id)) THEN 'caught'
+                         AND sessions.id IN (session_id, owner_id))
+              OR EXISTS (SELECT FROM actions WHERE rule = 'decoy-login'
+                         AND session_id = sessions.id) THEN 'caught'
             WHEN EXISTS (SELECT FROM bait_touches WHERE kind = 'read'
                          AND session_id = sessions.id) THEN 'read'
             ELSE (SELECT state FROM baits WHERE session_id = sessions.id
@@ -119,7 +122,11 @@ class Store:
         actions = self._all(
             "SELECT * FROM actions WHERE session_id = %s ORDER BY sequence", session_id
         )
-        return found[0] | {"actions": actions, "baits": self.traps.for_session(session_id)}
+        return found[0] | {
+            "actions": actions,
+            "baits": self.traps.for_session(session_id),
+            "unbaited": next(iter(self.traps.unbaited(session_id)), None),
+        }
 
     def label(self, session_id: str, label: Label | None) -> bool:
         """Record the analyst's verdict. False if there is no such session."""

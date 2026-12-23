@@ -93,7 +93,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/trap")
     def trap() -> dict[str, Any]:
         traps = store.traps
-        return {"mode": traps.mode(), "baits": traps.all(), "log": traps.log()}
+        return {
+            "mode": traps.mode(),
+            "baits": traps.all(),
+            "unbaited": traps.unbaited(),
+            "log": traps.log(),
+        }
 
     # PUT with a JSON body: a page from another site cannot send that without
     # asking first, and nobody answers such a question.

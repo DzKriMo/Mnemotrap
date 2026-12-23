@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS coverage (
 );
 
 CREATE INDEX IF NOT EXISTS actions_target ON actions (target);
+CREATE INDEX IF NOT EXISTS actions_on_decoy ON actions (session_id) WHERE rule = 'decoy-login';
 
 -- The trap. These tables record decisions and commands, which no replay can
 -- bring back, so nothing here depends on the rows above.
