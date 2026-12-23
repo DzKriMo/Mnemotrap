@@ -13,6 +13,13 @@ CREATE TABLE IF NOT EXISTS sessions (
     labelled_at   timestamptz
 );
 
+-- The listed job a session comes from, and the first action that was not part of
+-- it. Added later, so that existing databases get the columns too.
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS job text;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS left_job_at integer;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS is_known_job boolean
+    GENERATED ALWAYS AS (job IS NOT NULL AND left_job_at IS NULL) STORED;
+
 CREATE TABLE IF NOT EXISTS actions (
     session_id    text NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
     sequence      integer NOT NULL,

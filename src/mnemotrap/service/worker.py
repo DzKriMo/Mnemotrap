@@ -19,6 +19,7 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 from mnemotrap.deception.bait import Bait
 from mnemotrap.deception.policy import Policy
 from mnemotrap.inventory import Inventory
+from mnemotrap.known_jobs import KnownJobs
 from mnemotrap.mapper.archive import read_event
 from mnemotrap.mapper.event import RawEvent
 from mnemotrap.pipeline import Pipeline, Update
@@ -36,13 +37,18 @@ log = logging.getLogger("mnemotrap.worker")
 
 class Worker:
     def __init__(
-        self, redis: Redis, store: Store, inventory: Inventory, policy: Policy | None = None
+        self,
+        redis: Redis,
+        store: Store,
+        inventory: Inventory,
+        policy: Policy | None = None,
+        jobs: KnownJobs | None = None,
     ) -> None:
         """Without a policy the worker only watches."""
         self._redis = redis
         self._policy = policy
         self._store = store
-        self._pipeline = Pipeline(inventory)
+        self._pipeline = Pipeline(inventory, jobs=jobs)
         self._position = "0"
         self._oldest: datetime | None = None
         """Time of the first event read."""
@@ -81,6 +87,8 @@ class Worker:
         for update in {update.session.id: update for update in updates}.values():
             session, action = update.session, update.action
             if datetime.now(UTC) - action.time > FRESH:
+                continue
+            if update.membership and update.membership.is_known:
                 continue
             if not policy.wants_bait(session, action, update.session_score):
                 continue
@@ -131,7 +139,9 @@ def main() -> None:
     store.open()
     redis = Redis.from_url(settings.redis_url)
     inventory = Inventory.load(settings.inventory)
-    worker = Worker(redis, store, inventory, Policy.load(settings.policy, inventory))
+    policy = Policy.load(settings.policy, inventory)
+    jobs = KnownJobs.load(settings.known_jobs, inventory)
+    worker = Worker(redis, store, inventory, policy, jobs)
 
     def stop(*_: object) -> None:
         worker.is_running = False

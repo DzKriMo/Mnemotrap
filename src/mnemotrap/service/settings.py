@@ -22,6 +22,7 @@ class Settings:
     allowed_hosts: tuple[str, ...]
     """Host names the API answers to."""
     policy: Path = Path("deploy/policy.yaml")
+    known_jobs: Path = Path("deploy/known-jobs.yaml")
     wazuh_url: str = "https://10.77.0.5:55000"
     wazuh_account: Path = Path("lab/manager/api")
     """Folder with the account and the certificate for the Wazuh API."""
@@ -40,6 +41,7 @@ class Settings:
                 os.environ.get("MNEMOTRAP_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
             ),
             policy=Path(os.environ.get("MNEMOTRAP_POLICY", cls.policy)),
+            known_jobs=Path(os.environ.get("MNEMOTRAP_KNOWN_JOBS", cls.known_jobs)),
             wazuh_url=os.environ.get("MNEMOTRAP_WAZUH_URL", cls.wazuh_url),
             wazuh_account=Path(os.environ.get("MNEMOTRAP_WAZUH_ACCOUNT", cls.wazuh_account)),
         )

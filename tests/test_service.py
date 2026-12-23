@@ -22,15 +22,18 @@ from psycopg import connect
 from redis import Redis
 from starlette.websockets import WebSocketDisconnect
 
+from mnemotrap.actions import Action, Evidence, Status, Verb
 from mnemotrap.deception.bait import Bait
 from mnemotrap.deception.policy import Policy
 from mnemotrap.inventory import Inventory
+from mnemotrap.known_jobs import KnownJobs, Membership
 from mnemotrap.pipeline import Update
 from mnemotrap.service import api, ingest
 from mnemotrap.service.actuator import Actuator
 from mnemotrap.service.settings import CHANNEL, Settings
 from mnemotrap.service.store import Store
 from mnemotrap.service.worker import Worker
+from mnemotrap.sessioniser.sessioniser import Session
 
 REDIS_URL = os.environ.get("MNEMOTRAP_TEST_REDIS_URL", "")
 DATABASE_URL = os.environ.get("MNEMOTRAP_TEST_DATABASE_URL", "")
@@ -260,6 +263,77 @@ def test_worker_sets_bait_only_for_attackers_active_now(
     worker._set_traps(policy, [Update(early, fresh, arrival + 1, None, None, None)] * 2)
     [bait] = store.traps.all()
     assert (bait["session_id"], bait["host"], bait["state"]) == (session.id, "web-01", "approved")
+
+
+def test_a_known_job_gets_no_bait_until_it_does_something_else(
+    store: Store, inventory: Inventory, policy: Policy
+) -> None:
+    store.traps.set_mode("on")
+    worker = Worker(Redis.from_url(REDIS_URL), store, inventory, policy)
+    action = Action(
+        time=datetime.now(UTC),
+        verb=Verb.OBSERVE,
+        target="host://web-01/identity",
+        status=Status.OK,
+        host="web-01",
+        account="archiver",
+        login_session="7",
+        rule="r",
+        evidence=Evidence(fingerprint="0" * 16, line=""),
+    )
+    session = Session("s", "10.77.1.65", NOW, NOW, [action] * 30)
+    update = Update(session, action, 30, None, None, None, Membership("Backup"))
+    worker._set_traps(policy, [update])
+    assert store.traps.all() == []
+    worker._set_traps(policy, [replace(update, membership=Membership("Backup", 30))])
+    assert [bait["host"] for bait in store.traps.all()] == ["web-01"]
+
+
+def test_a_known_job_may_try_the_decoy_but_not_use_bait(
+    settings: Settings, store: Store, inventory: Inventory, client: TestClient
+) -> None:
+    """Three attackers of the recording, taken for a scanner."""
+    deliver(settings, gzip.decompress(RECORDING.read_bytes()).decode().splitlines())
+    work(store, inventory)
+    job, former, thief, owner = (row["id"] for row in store.sessions()[:4])
+    bait = new_bait(store, owner)
+    with connect(DATABASE_URL) as connection:
+        for session_id, left_at, target in (
+            (job, None, "ssh://root@vault-01"),
+            (former, 5, "ssh://root@vault-01"),
+            (thief, None, bait.login_target),
+        ):
+            connection.execute(
+                "UPDATE sessions SET job = 'Scanner', left_job_at = %s WHERE id = %s",
+                (left_at, session_id),
+            )
+            connection.execute(
+                "INSERT INTO actions"
+                " (session_id, sequence, time, verb, target, status, host, rule, raw)"
+                " VALUES (%s, 999, now(), 'x', %s, 'denied', 'vault-01', 'decoy-login', 'x')",
+                (session_id, target),
+            )
+    rows = {row["id"]: row for row in client.get("/api/sessions").json()}
+    assert [rows[name]["is_known_job"] for name in (job, former, thief)] == [True, False, True]
+    assert [rows[name]["trap"] for name in (job, former, thief)] == [None, "caught", "caught"]
+    assert [row["session_id"] for row in client.get("/api/trap").json()["unbaited"]] == [former]
+
+
+def test_the_job_of_a_session_is_stored(
+    settings: Settings, store: Store, inventory: Inventory
+) -> None:
+    """The attackers of the recording, listed as if they were backups."""
+    deliver(settings, gzip.decompress(RECORDING.read_bytes()).decode().splitlines())
+    work(store, inventory)
+    assert {row["job"] for row in store.sessions()} == {None}
+
+    job = {"sources": ["10.77.0.0/24"], "hosts": ["jump-01"], "verbs": ["wait"]}
+    jobs = KnownJobs.model_validate({"jobs": {"Backup": job}})
+    worker = Worker(Redis.from_url(REDIS_URL), store, inventory, jobs=jobs)
+    for _ in range(12):
+        worker.step()
+    stored = {(row["job"], row["left_job_at"], row["is_known_job"]) for row in store.sessions()}
+    assert stored == {("Backup", 1, False)}, "none of them only waits"
 
 
 def test_using_bait_marks_the_user_and_the_one_it_was_for(

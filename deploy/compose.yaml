@@ -18,10 +18,12 @@ x-service: &service
     MNEMOTRAP_DATABASE_URL: postgresql://mnemotrap:${MNEMOTRAP_DB_PASSWORD:?run deploy/platform.sh}@postgres/mnemotrap
     MNEMOTRAP_INVENTORY: /etc/mnemotrap/inventory.yaml
     MNEMOTRAP_POLICY: /etc/mnemotrap/policy.yaml
+    MNEMOTRAP_KNOWN_JOBS: /etc/mnemotrap/known-jobs.yaml
     MNEMOTRAP_WAZUH_ACCOUNT: /etc/mnemotrap/wazuh
   volumes:
     - ../lab/inventory.yaml:/etc/mnemotrap/inventory.yaml:ro
     - ./policy.yaml:/etc/mnemotrap/policy.yaml:ro
+    - ./known-jobs.yaml:/etc/mnemotrap/known-jobs.yaml:ro
   networks: [internal]
   depends_on:
     redis: {condition: service_healthy}

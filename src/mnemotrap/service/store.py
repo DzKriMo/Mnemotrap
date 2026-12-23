@@ -20,14 +20,17 @@ Label = Literal["true_positive", "false_positive"]
 
 SAVE_SESSION = """
     INSERT INTO sessions
-        (id, origin, started, last_seen, hosts, action_count, score, features)
-    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        (id, origin, started, last_seen, hosts, action_count, score, features, job,
+         left_job_at)
+    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
     ON CONFLICT (id) DO UPDATE SET
         last_seen = excluded.last_seen,
         hosts = excluded.hosts,
         action_count = excluded.action_count,
         score = excluded.score,
-        features = excluded.features
+        features = excluded.features,
+        job = excluded.job,
+        left_job_at = excluded.left_job_at
 """
 SAVE_ACTION = """
     INSERT INTO actions
@@ -47,14 +50,16 @@ SAVE_COVERAGE = """
 """
 # A session is caught when it tries to log in to the decoy, with bait or without, or
 # when somebody uses the bait that only this session was given: then both are the
-# same attacker, or work together.
+# same attacker, or work together. A known job only reaches the decoy without bait
+# if it is listed for it, so just the use of bait counts against it.
 SESSIONS = """
     SELECT * FROM (
         SELECT sessions.*, CASE
             WHEN EXISTS (SELECT FROM bait_touches WHERE kind = 'used'
                          AND sessions.id IN (session_id, owner_id))
-              OR EXISTS (SELECT FROM actions WHERE rule = 'decoy-login'
-                         AND session_id = sessions.id) THEN 'caught'
+              OR NOT is_known_job
+                 AND EXISTS (SELECT FROM actions WHERE rule = 'decoy-login'
+                             AND session_id = sessions.id) THEN 'caught'
             WHEN EXISTS (SELECT FROM bait_touches WHERE kind = 'read'
                          AND session_id = sessions.id) THEN 'read'
             ELSE (SELECT state FROM baits WHERE session_id = sessions.id
@@ -159,7 +164,7 @@ def _score_columns(score: Score | None) -> tuple[float | None, Jsonb | None]:
 
 
 def _session_row(update: Update) -> tuple[object, ...]:
-    session = update.session
+    session, membership = update.session, update.membership
     return (
         session.id,
         session.origin,
@@ -168,6 +173,8 @@ def _session_row(update: Update) -> tuple[object, ...]:
         session.hosts,
         len(session.actions),
         *_score_columns(update.session_score),
+        membership.job if membership else None,
+        membership.left_at if membership else None,
     )
 
 
