@@ -1,0 +1,42 @@
+# Jobs that run on schedule and are not suspects: they get no bait, and the
+# dashboard lists them apart from the attack sessions.
+#
+# A session counts as a job only while everything fits: address, hosts, accounts
+# and verbs. The first action that does not fit makes it an ordinary session
+# again, with all actions it had before.
+#
+# List as little as the job needs. Do not list people, not even administrators:
+# their accounts are what attackers want. Bait that is used counts in any case.
+#
+# These are the jobs of the lab, see lab/office. There, every run has an address of
+# its own. A real job has one.
+jobs:
+  Backup:
+    sources: [10.77.1.64/27]
+    hosts: &servers [web-01, file-01, jump-01, app-01, db-01, mail-01]
+    accounts: [archiver]
+    verbs: [request_access, collect]
+
+  Automation:
+    sources: [10.77.1.96/27]
+    hosts: *servers
+    accounts: [automation]
+    verbs: [request_access, observe, inspect]
+
+  Monitoring:
+    sources: [10.77.1.128/27]
+    hosts: *servers
+    accounts: [probe]
+    verbs: [request_access, observe, enumerate]
+
+  Port scanner:
+    sources: [10.77.1.160/27]
+    hosts: &everything [web-01, file-01, jump-01, app-01, db-01, mail-01, vault-01]
+    verbs: [inspect]
+
+  # The only job that may try the decoy, because it tries every address.
+  Scanner for default logins:
+    sources: [10.77.1.192/27]
+    hosts: *everything
+    accounts: [root, admin, ubuntu]
+    verbs: [request_access, inspect]

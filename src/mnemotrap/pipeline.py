@@ -18,6 +18,7 @@ from mnemotrap.actions import Action, Observation
 from mnemotrap.detector.model import Score
 from mnemotrap.detector.scorer import SessionScorer
 from mnemotrap.inventory import Inventory
+from mnemotrap.known_jobs import JobWatch, KnownJobs, Membership
 from mnemotrap.mapper.archive import read_archive
 from mnemotrap.mapper.event import RawEvent
 from mnemotrap.mapper.mapper import Mapper
@@ -45,6 +46,8 @@ class Update:
     decided: datetime | None
     """Receipt time of the event that completed the decision, None at the end
     of a recording."""
+    membership: Membership | None = None
+    """The listed job the session comes from, if any."""
 
     @property
     def delay(self) -> timedelta | None:
@@ -58,10 +61,12 @@ class Pipeline:
         inventory: Inventory,
         settings: Settings | None = None,
         scorer: SessionScorer | None = None,
+        jobs: KnownJobs | None = None,
     ) -> None:
         self.mapper = Mapper(inventory)
         self.sessioniser = Sessioniser(frozenset(inventory.hosts), settings)
         self._scorer = scorer or SessionScorer()
+        self._jobs = JobWatch(jobs or KnownJobs())
         self._ticked: datetime | None = None
         self._seen: OrderedDict[str, None] = OrderedDict()
 
@@ -105,7 +110,8 @@ class Pipeline:
     def _score(self, session: Session, action: Action, decided: datetime | None) -> Update:
         score = self._scorer.add(session.id, action)
         latest = self._scorer.latest.get(session.id)
-        return Update(session, action, len(session.actions), score, latest, decided)
+        membership = self._jobs.add(session, action)
+        return Update(session, action, len(session.actions), score, latest, decided, membership)
 
 
 def replay(pipeline: Pipeline, archive: Path) -> list[Update]:
