@@ -418,3 +418,24 @@ picks the address by user.
 The rules were changed after a trial and then left alone. Judging them by the
 recording they were written on would hide exactly the faults this is meant to
 find.
+
+## 29. Known jobs are listed by what they do, not only by address
+
+2026-12-23
+
+Backups, automation and monitoring reach the highest scores, and most bait went to
+them. They are now listed in [known-jobs.yaml](../deploy/known-jobs.yaml), get no
+bait, and are shown apart from the suspects.
+
+A list of harmless addresses would be a gift to whoever takes over the backup
+server. A session therefore counts as a job only while its address, hosts,
+accounts and verbs all fit. The first action that does not makes it an ordinary
+session for good, with everything it did before. The dashboard then says which
+job it came from, because that is worth more attention than an unknown address.
+
+Known jobs are still recorded and scored. Bait that is used counts against them
+like against anybody. A login attempt at the decoy without bait does not, but only
+the scanner that is listed for the decoy can make one without leaving its job.
+
+People cannot be listed. Nothing prevents it technically, but an administrator does
+a bit of everything, so an entry for one would have to allow everything.

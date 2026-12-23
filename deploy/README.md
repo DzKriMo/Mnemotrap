@@ -35,6 +35,22 @@ The trap is off at first. Switch it on in the dashboard under Trap, or choose
 the dry run to see what it would do. [policy.yaml](policy.yaml) says when bait is
 planted and on which hosts that needs approval.
 
+## Known jobs
+
+[known-jobs.yaml](known-jobs.yaml) lists backups, scanners and other jobs that run
+on schedule. They get no bait and are shown apart from the attack sessions, for as
+long as they do only what the list says
+([decision 29](../docs/decisions.md)). The file describes the jobs of the lab.
+Restart the worker after a change:
+
+```
+docker compose -f deploy/compose.yaml restart worker
+```
+
+It reads the stream again and judges the earlier sessions by the new list. That
+takes about a minute for 90,000 events, and the dashboard is incomplete until then.
+Bait that is already in place stays until its lifetime is over.
+
 ## Checking it
 
 A running system must give the same result as an offline replay of the same

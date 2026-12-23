@@ -10,7 +10,8 @@ comes back to the password, one who forgets does not.
 ## How it works
 
 1. The worker sees a session arrive on another host, after at least five actions
-   ([policy](../deploy/policy.yaml)).
+   ([policy](../deploy/policy.yaml)). [Known jobs](../deploy/README.md#known-jobs)
+   such as backups are left out.
 2. It creates a bait for this session: an account name such as `backup-3f9a2c`
    and a password. On hosts the policy does not list, an analyst has to approve.
 3. The actuator asks the Wazuh API to run `mnemotrap-bait` on that host. The
@@ -230,5 +231,6 @@ python -m mnemotrap.evaluation.deception data/trap/trap.json data/trap/steps.jso
 - A refused login is weaker proof. A vulnerability scanner that tries passwords on
   every address, or an administrator who mistypes one, would be caught too. In
   [everyday work](false-alarms.md) such a scanner was the only false alarm of the
-  trap. A real network would need a list of its own scanners.
+  trap. It has to be [listed](../deploy/README.md#known-jobs).
+- An intruder who does only what a listed job does gets no bait.
 - There are still no user accounts. Whoever can open the dashboard can approve.
