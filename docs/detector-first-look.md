@@ -209,4 +209,4 @@ What this does not show:
   does worse than chance at 25 actions may not hold in a larger sample.
 - Every session. Five had fewer than 25 actions and no score. Three of them were
   Claude Haiku.
-- Anything about the trap. The agents cannot reach the decoy yet.
+- Anything about the trap. That is a [separate recording](trap.md#language-models).

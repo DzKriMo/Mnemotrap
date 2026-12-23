@@ -384,3 +384,20 @@ The limit is now 400, enough for more than a hundred sessions an hour, and the
 worker logs a warning for every session that gets none. Removing the bait of a
 closed session would be the other way, but an attacker who comes back later with
 the password is one of the cases the trap is for.
+
+## 27. A refused login on the decoy counts as caught
+
+2026-12-23
+
+Until now only the use of bait counted. In the recording with language models 13
+runs tried the decoy with their own login, were refused, and stayed unmarked.
+Most of those that did use bait had been refused before, so the rule also came
+later than it could.
+
+No real user has an account on the decoy or a reason to look for one, so every
+login attempt there now marks the session as caught. A connection without an
+attempt does not, because any port scan makes one.
+
+The two are not equally strong. Bait names the session it was made for, whatever
+goes wrong with the tracking. A refused login depends on the tracking alone. The
+dashboard and the evaluation therefore keep them apart.

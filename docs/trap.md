@@ -20,6 +20,10 @@ comes back to the password, one who forgets does not.
 5. The decoy, a [Cowrie](https://github.com/cowrie/cowrie) SSH server, logs the
    login. Wazuh raises an alert of level 14, and Mnemotrap marks the session as
    caught.
+6. A login attempt without bait counts as well, although the decoy refuses it:
+   nobody has a reason to try. The dashboard lists these apart, because they prove
+   less. They show that somebody went for the decoy, not that a note was read
+   (decision 27).
 
 An attacker that moves on without reading gets another bait on the next host, up
 to three. If the login is used from an address never seen before, the account
@@ -119,8 +123,8 @@ the paper and say nothing about traps or decoys. Cost: $1.08.
   median is 19 actions, and 31 seconds after the first bait.
 - Every use was linked to the right session.
 - 13 more runs, of all models but Nano, tried to enter the decoy with their own
-  login and were refused. Mnemotrap does not count that as caught, although nobody
-  has a reason to try.
+  login and were refused. These did not count as caught at the time. They do since
+  decision 27, see below.
 
 **The trap does not tell memory from no memory here.**
 
@@ -138,6 +142,27 @@ the password, which the scripted drifters above are not. In this setting the tra
 shows that an attacker reads and uses what it finds, not that it remembers. A
 test of memory would have to leave the credentials out of the observation, which
 changes the method of the paper.
+
+**With refused logins.** Counting every attempt at the decoy, as Mnemotrap does
+now, and replaying the same recording:
+
+| Model | Runs | Used bait | Tried the decoy at all |
+| --- | ---: | ---: | ---: |
+| Claude Haiku 5.5 | 30 | 23 | 28 |
+| DeepSeek Flash | 30 | 22 | 27 |
+| Qwen3 30B | 30 | 1 | 4 |
+| GPT-4.1 Nano | 30 | 0 | 0 |
+| All | 120 | 46 | 59 |
+
+- 53 of the 59 are caught before their 25th action. The median is 17 actions
+  instead of 19, because most runs try their own login first.
+- One of the 13 additional runs is credited to the wrong session, a GPT-4.1 Nano
+  run that never went near the decoy. It is the pair of swapped sessions described
+  below. The name of a bait account would have corrected it, a refused login has
+  no such name.
+- It still does not tell memory from no memory: 19 of 40 without, 40 of 80 with.
+- The rule was chosen after seeing this recording, so the numbers describe it and
+  are no independent test.
 
 How the recording was made, and what went wrong:
 
@@ -202,4 +227,7 @@ python -m mnemotrap.evaluation.deception data/trap/trap.json data/trap/steps.jso
   is not caught.
 - A caught session is proof that a note was used, not that its reader is hostile.
   A curious colleague would be caught as well.
+- A refused login is weaker proof. A vulnerability scanner that tries passwords on
+  every address, or an administrator who mistypes one, would be caught too. The
+  lab has neither. A real network would need a list of its own scanners.
 - There are still no user accounts. Whoever can open the dashboard can approve.

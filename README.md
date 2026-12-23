@@ -51,7 +51,8 @@ that nobody else has seen, and it leads to a decoy server. Here, 30 scripted
 runs: all 15 attackers with memory used it, one of 11 that forget, and none of 4
 ordinary users. Seven were caught before they had a score. Of real language
 models, Claude Haiku and DeepSeek used it in 45 of 60 runs, Qwen and GPT-4.1 Nano
-in 1 of 60, with or without memory. See
+in 1 of 60, with or without memory. Whoever tries the decoy without the login is
+caught as well, which adds 13 of those 120 runs. See
 [how it works and what it cannot do](docs/trap.md).
 
 <picture>
