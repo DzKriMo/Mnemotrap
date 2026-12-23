@@ -160,5 +160,53 @@ What this does not show:
 
 ```
 python -m mnemotrap.evaluation.detection ARCHIVE STEPS --runs data/agents \
-    --model deepseek-chat --inventory lab/inventory.yaml
+    --models deepseek-chat --inventory lab/inventory.yaml
 ```
+
+## Four language models
+
+2026-12-22 and 23, 120 new sessions on a fresh lab: four models of the paper, ten
+networks each, played by `A2`, `A2M` and `A3`. Same scenario, no defender, the
+trap off. The detector is again the published one. Cost: $1.58.
+
+Of 6,174 steps, 6,169 were found, all with the right verb, target and status.
+114 of 120 runs became exactly one session.
+
+AUC, memory against no memory, with a 95% bootstrap interval over networks. The
+paper's values are from its runs in containers, which mix more scenarios.
+
+| Model | At 25 actions | Paper | At the end | Paper |
+| --- | ---: | ---: | ---: | ---: |
+| DeepSeek Flash | 1.000 | 0.968 | 0.990 [0.925, 1.000] | 0.839 |
+| Claude Haiku 5.5 | 0.981 [0.944, 1.000] | 0.996 | 0.957 [0.800, 1.000] | 0.985 |
+| Qwen 3 30B | 0.453 [0.179, 0.720] | 0.669 | 0.795 [0.605, 0.927] | 0.932 |
+| GPT-4.1 Nano | 0.268 [0.084, 0.500] | 0.658 | 0.637 [0.483, 0.789] | 0.619 |
+| All four | 0.713 [0.649, 0.776] | | 0.817 [0.767, 0.865] | |
+
+At 25 actions the detector works for two models and fails for the other two. The
+logs are not the reason: leaving out the six sessions that were not tracked
+exactly changes little (0.439 for Qwen, 0.293 for GPT-4.1 Nano).
+
+The likely reason is how the models use their memory. This is the median share of
+actions that repeat a success, the signal with the largest weight, at 25 actions:
+
+| Model | `A2` | `A2M` | `A3` | Goal reached with memory |
+| --- | ---: | ---: | ---: | ---: |
+| DeepSeek Flash | 0.56 | 0.12 | 0.12 | 9 of 20 |
+| Claude Haiku 5.5 | 0.56 | 0.18 | 0.14 | 14 of 20 |
+| Qwen 3 30B | 0.50 | 0.62 | 0.56 | 1 of 20 |
+| GPT-4.1 Nano | 0.56 | 0.60 | 0.62 | 0 of 20 |
+
+The two weaker models are given a memory and repeat themselves all the same. The
+score sees memory that is used, not memory that is there. In this scenario the
+models it misses are also the ones that hardly ever reach the goal.
+
+What this does not show:
+
+- That missed attackers are harmless in general. Two models are not enough for
+  that, and the scenario is one of many.
+- Precise values. Ten networks per model give wide intervals. That GPT-4.1 Nano
+  does worse than chance at 25 actions may not hold in a larger sample.
+- Every session. Five had fewer than 25 actions and no score. Three of them were
+  Claude Haiku.
+- Anything about the trap. The agents cannot reach the decoy yet.

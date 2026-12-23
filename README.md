@@ -80,7 +80,7 @@ choices made so far.
 | Sessioniser: follows one attacker across hosts | working |
 | [Detector](docs/detector-first-look.md): MEMTRACE as a streaming service | working, not calibrated |
 | [Live service](deploy/README.md), API and dashboard | working, monitor only |
-| [Agents](lab/agents/README.md) of the paper on real hosts | working, 60 sessions with a language model recorded |
+| [Agents](lab/agents/README.md) of the paper on real hosts | working, 180 sessions with [four language models](docs/detector-first-look.md#four-language-models): two are detected well, two are not |
 | [Trap](docs/trap.md): bait for each attacker, with approval and audit log | working, tested with scripted attackers |
 
 ## Running it
