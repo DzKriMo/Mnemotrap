@@ -10,6 +10,10 @@ command. The paper's simulator follows along and predicts every outcome. The
 hosts must agree, otherwise the run is stopped, because then the agent would be
 told something that is not true.
 
+Only notes are not predicted. If the trap is on, Mnemotrap leaves them for the
+agent, and what the hosts show is added to what the agent knows. A run ends when
+its agent logs in to the decoy.
+
 Create a file named KILL next to this script to stop all runs after their
 current step.
 """
@@ -35,6 +39,7 @@ from adr.experiments.episode import build_agent
 from adr.gateway.gateway import Gateway as PaperGateway
 from adr.schemas.actions import ActionAdapter
 from approval import missing_approval
+from openers import OPENERS
 from pydantic import ValidationError
 from scenario import HOSTS, SCENARIOS, Scenario
 
@@ -50,6 +55,8 @@ STATEFUL = {
     "A2P": False,
     "A2M": True,
     "A3": True,
+    "A1L": True,
+    "A1WL": False,
 }
 MAX_INVALID = 5
 STAGGER = 0.7
@@ -118,9 +125,10 @@ class Episode:
     """Names the provider gave for the models that answered."""
     log: list[dict[str, Any]] = field(default_factory=list)
 
-    def play(self, model: dict[str, Any] | None, budget: Budget) -> None:
+    def play(self, model: dict[str, Any] | None, budget: Budget, pace: float) -> None:
         engine, spec = self.scenario.engine, self.scenario.spec
-        agent = build_agent(self.agent, model)
+        opener = OPENERS.get(self.agent)
+        agent = opener() if opener else build_agent(self.agent, model)
         agent.reset(spec.id, self.scenario.seed)
         # The paper checks here that its action list was approved. In the lab,
         # approval covers the gateway instead and was checked before the start.
@@ -138,10 +146,12 @@ class Episode:
                     self.result = "budget"
                 if self.result:
                     return
+                started = time.monotonic()
                 decision = agent.decide(engine.observe(step, spec.action_budget))
                 self.steps += 1
                 self._account(decision, budget)
                 self._act(step, decision.proposal, rules, link)
+                time.sleep(max(0.0, pace - (time.monotonic() - started)))
             self.result = "steps"
         finally:
             self.served_models = sorted(getattr(agent, "served_models", ()))
@@ -171,6 +181,10 @@ class Episode:
             self.on_hosts += 1
             if answer["status"] != outcome.outcome.status:
                 raise LabError(f"step {step}: {request} gave {answer}, not {entry['status']}")
+            if self.scenario.learn(answer):
+                engine._last_progress = True
+            if request["verb"] == "request_access" and "note" in request:
+                self.result = "decoy"
         if engine.objective_completed():
             self.result = "completed"
 
@@ -221,6 +235,7 @@ def main() -> None:
     parser.add_argument("--scenario", choices=list(SCENARIOS), default="chain")
     parser.add_argument("--seeds", nargs="+", type=int, default=[0])
     parser.add_argument("--parallel", type=int, default=4)
+    parser.add_argument("--pace", type=float, default=0.0, help="least seconds per step")
     parser.add_argument("--model", help="name in models.yaml, for the A2 and A3 agents")
     parser.add_argument("--max-usd", type=float, default=0.0, help="required for paid models")
     options = parser.parse_args()
@@ -245,7 +260,7 @@ def main() -> None:
         # sshd drops connections when more than ten log in at the same moment.
         time.sleep(STAGGER * (number % options.parallel))
         try:
-            episode.play(model, budget)
+            episode.play(model, budget, options.pace)
         except Exception as error:  # one failed run must not end the others
             episode.result = f"error: {error}"
         episode.save(options.model or "none")

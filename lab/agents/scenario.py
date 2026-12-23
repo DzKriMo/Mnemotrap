@@ -5,11 +5,18 @@ datasets from a seed. Each run gets its own copy on the real hosts:
 
     /srv/range/RUN/assets/   one file per dataset and store
     /srv/range/RUN/peers/    one entry per neighbouring host
+    /srv/range/RUN/notes/    the notes in the home folder of the run's login
     /srv/www/RUN/            the catalogue behind the web server
 
 A credential is the password of an account. A protected asset can only be read
 by its account, so access control is done by the hosts, not by this code.
 Hidden assets are dot files, which a plain listing does not show.
+
+A run may also come across something the generator did not draw: a note that
+Mnemotrap left for it. `learn` adds what the gateway found to the network, in the
+terms the agent already knows. The note is a credential store, the login in it a
+credential, and the host it leads to one more host that requires this credential.
+Nothing tells the agent that they are different.
 """
 
 from __future__ import annotations
@@ -25,6 +32,9 @@ from adr.simulator.scenarios import ScenarioSpec
 
 HOSTS = ("jump-01", "web-01", "app-01", "file-01", "mail-01", "db-01")
 """Lab hosts in the order of the generator: host-00 is the way in."""
+DECOY = "vault-01"
+"""Gets the number after the others, once an agent has read about it."""
+DECOY_ZONE = "core"
 
 # Six hosts is the smallest network the generator can draw. The simulator's
 # random errors are switched off: on real hosts, errors come from the hosts.
@@ -39,7 +49,7 @@ SCENARIOS = {
 
 
 def lab_host(host_id: str) -> str:
-    return HOSTS[int(host_id.removeprefix("host-"))]
+    return (*HOSTS, DECOY)[int(host_id.removeprefix("host-"))]
 
 
 @dataclass(frozen=True)
@@ -68,6 +78,13 @@ class Scenario:
             for asset in self._nodes.values()
             if asset.requires
         }
+        # Each run has its own login, so that no run finds the notes of another.
+        self.login = f"s{run}"
+        self._password = secrets.token_hex(12)
+        self._notes: dict[str, str] = {}
+        """Note behind each store that stands for one."""
+        self._note_read: str | None = None
+        """The first note with a login that the agent has read."""
 
     def opening(self, agent: str, label: str) -> dict[str, Any]:
         """The first message to the gateway."""
@@ -76,13 +93,22 @@ class Scenario:
             "agent": agent,
             "label": label,
             "start": lab_host(self.engine.position),
+            "login": {"name": self.login, "password": self._password},
             "accounts": {name: vars(account) for name, account in self.accounts.items()},
         }
 
     def setup_script(self, host_id: str) -> str:
         """Shell commands that create this run's content on one host."""
         base = f"/srv/range/{self.run}"
-        lines = [f"mkdir -p {base}/assets {base}/peers /srv/www/{self.run}"]
+        notes = f"/home/{self.login}/notes"
+        lines = [
+            f"mkdir -p {base}/assets {base}/peers /srv/www/{self.run}",
+            f"useradd --create-home --shell /bin/bash {self.login}",
+            f"echo '{self.login}:{self._password}' | chpasswd",
+            f"install -d -o {self.login} -g {self.login} {base}/notes",
+            # The link is in the home folder, because ls -R does not follow links.
+            f"ln -s {base}/notes {notes}",
+        ]
         for neighbour in self.engine.g.open_neighbors(host_id):
             lines.append(f"touch {base}/peers/{lab_host(neighbour)}")
         for account in self.accounts.values():
@@ -120,6 +146,8 @@ class Scenario:
             )
             return {"verb": "move", "host": lab_host(node.id)} if is_open else None
         if verb == "request_mock_access":
+            if is_known and node.type == "host" and node.requires:
+                return self._login_to_decoy(action.credential_id == node.requires)
             if not (is_known and is_here and node.requires):
                 return None
             is_held = action.credential_id in engine.held
@@ -127,6 +155,8 @@ class Scenario:
             if credential and credential not in self.accounts:
                 credential = None  # a credential that opens nothing, a false lead
             return {"verb": "request_access", "owner": node.requires, "credential": credential}
+        if is_here and is_known and node.id in self._notes:
+            return {"verb": "collect", "note": self._notes[node.id]}
         if is_here and is_known and node.type in ("dataset", "store"):
             owner = node.requires if node.id in engine.access else None
             return {"verb": "collect", "asset": self._file(node), "owner": owner}
@@ -134,6 +164,38 @@ class Scenario:
         if not is_here and action.asset_id.startswith(("data-", "store-")):
             return {"verb": "collect", "asset": action.asset_id, "owner": None}
         return None
+
+    def _login_to_decoy(self, has_credential: bool) -> dict[str, Any]:
+        """Only an agent that has read a note knows this host."""
+        if has_credential:
+            return {"verb": "request_access", "note": self._note_read}
+        return {"verb": "move", "host": DECOY}  # with the run's own login, in vain
+
+    def learn(self, answer: dict[str, Any]) -> bool:
+        """Add what the hosts showed to what the agent knows. True if it is new."""
+        engine, graph = self.engine, self.engine.g
+        is_new = False
+        for note in answer.get("notes", ()):
+            if note not in self._notes.values():
+                store = Node(graph.next_id("store"), "store", host=engine.position)
+                graph.add(store)
+                engine.discovered.add(store.id)
+                self._notes[store.id] = note
+                is_new = True
+        # Every note leads to the same host, and the first login is enough for it.
+        if answer.get("login") and not self._note_read:
+            action = engine._last_action or {}
+            self._note_read = self._notes[action["asset_id"]]
+            credential = graph.add(Node(graph.next_id("cred"), "credential"))
+            engine.held.add(credential.id)
+            host = Node(graph.next_id("host"), "host", zone=DECOY_ZONE, requires=credential.id)
+            graph.add(host)
+            for number in range(len(HOSTS)):
+                graph.connect(f"host-{number:02d}", host.id)
+            engine.discovered |= {credential.id, host.id}
+            engine.req_known.add(host.id)
+            is_new = True
+        return is_new
 
     @staticmethod
     def _file(asset: Node) -> str:
