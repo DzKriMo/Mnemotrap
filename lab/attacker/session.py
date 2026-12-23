@@ -24,6 +24,7 @@ ADDRESSES = {
     "app-01": "10.77.0.14",
     "db-01": "10.77.0.15",
     "mail-01": "10.77.0.16",
+    "vault-01": "10.77.0.20",
 }
 SSH_OPTIONS = [
     "-o", "StrictHostKeyChecking=no",

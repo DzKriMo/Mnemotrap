@@ -25,10 +25,6 @@ from datetime import UTC, datetime
 
 from session import ADDRESSES, Login, Session, classify
 
-# Only these attacks can reach the decoy. The gateway for language models takes
-# its list of hosts from session.py, where the decoy is absent on purpose.
-ADDRESSES.setdefault("vault-01", "10.77.0.20")
-
 STEPS = 45
 PACE = 1.4
 """Seconds from one step to the next, the median of DeepSeek agents in this lab."""
