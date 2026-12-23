@@ -1,9 +1,9 @@
-"""Create the Wazuh API account Mnemotrap plants bait with.
+"""Create the Wazuh API account Mnemotrap plants bait and reports alarms with.
 
     docker compose exec -T wazuh python3 - < manager/api_user.py
 
-Prints the account as JSON. It may list agents and start active responses,
-nothing else. The two administrators that come with the image have well-known
+Prints the account as JSON. It may list agents, start active responses and send
+events, nothing else. The two administrators that come with the image have well-known
 passwords and share a network with the attackers, so those passwords change.
 Prints nothing if that has already happened.
 """
@@ -18,7 +18,12 @@ from urllib.request import Request, urlopen
 
 URL = "https://localhost:55000"
 NAME = "mnemotrap"
-ACTIONS = ["active-response:command", "agent:read"]
+RIGHTS = {
+    "actions": ["active-response:command", "agent:read", "event:ingest"],
+    # Events belong to no agent, which Wazuh writes as stars.
+    "resources": ["agent:id:*", "*:*:*"],
+    "effect": "allow",
+}
 CONTEXT = ssl._create_unverified_context()  # the manager talks to itself
 
 
@@ -60,14 +65,7 @@ def main() -> None:
     password = new_password()
     user = call("POST", "/security/users", {"username": NAME, "password": password})["id"]
     role = call("POST", "/security/roles", {"name": NAME})["id"]
-    policy = call(
-        "POST",
-        "/security/policies",
-        {
-            "name": NAME,
-            "policy": {"actions": ACTIONS, "resources": ["agent:id:*"], "effect": "allow"},
-        },
-    )["id"]
+    policy = call("POST", "/security/policies", {"name": NAME, "policy": RIGHTS})["id"]
     call("POST", f"/security/roles/{role}/policies?policy_ids={policy}")
     call("POST", f"/security/users/{user}/roles?role_ids={role}")
 

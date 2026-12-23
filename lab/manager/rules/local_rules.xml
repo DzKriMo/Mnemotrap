@@ -1,4 +1,5 @@
-<!-- Nobody has a reason to use the decoy, so any login attempt there is serious. -->
+<!-- The decoy itself. Using a bait is serious in any case. A refused login may come
+     from a scanner that is known, which only Mnemotrap can tell: see rule 100213. -->
 <group name="mnemotrap,decoy,">
   <rule id="100200" level="0">
     <decoded_as>json</decoded_as>
@@ -6,7 +7,7 @@
     <description>Decoy: details of a connection.</description>
   </rule>
 
-  <rule id="100201" level="12">
+  <rule id="100201" level="5">
     <if_sid>100200</if_sid>
     <field name="eventid">^cowrie\.login\.failed$</field>
     <description>Decoy: login attempt as $(username) from $(src_ip).</description>
@@ -17,6 +18,45 @@
     <if_sid>100200</if_sid>
     <field name="eventid">^cowrie\.login\.success$</field>
     <description>Decoy: bait account $(username) used from $(src_ip).</description>
+    <mitre><id>T1078</id></mitre>
+  </rule>
+</group>
+
+<!-- Alarms of Mnemotrap. The location belongs to events sent through the API of
+     the manager, so a line in the log of a host cannot pass for an alarm. -->
+<group name="mnemotrap,alarm,">
+  <rule id="100210" level="0">
+    <decoded_as>json</decoded_as>
+    <location>^API-Webhook$</location>
+    <field name="mnemotrap.alarm">\.+</field>
+    <description>Mnemotrap: alarm of an unknown kind.</description>
+  </rule>
+
+  <rule id="100211" level="15">
+    <if_sid>100210</if_sid>
+    <field name="mnemotrap.alarm">^bait_used$</field>
+    <description>Mnemotrap: attacker from $(mnemotrap.origin) used the login from a bait. Servers: $(mnemotrap.hosts).</description>
+    <mitre><id>T1078</id><id>T1552.001</id></mitre>
+  </rule>
+
+  <rule id="100212" level="14">
+    <if_sid>100210</if_sid>
+    <field name="mnemotrap.alarm">^bait_shared$</field>
+    <description>Mnemotrap: bait made for $(mnemotrap.origin) was used from $(mnemotrap.other_origin).</description>
+    <mitre><id>T1078</id></mitre>
+  </rule>
+
+  <rule id="100213" level="12">
+    <if_sid>100210</if_sid>
+    <field name="mnemotrap.alarm">^decoy_login$</field>
+    <description>Mnemotrap: $(mnemotrap.origin) tried to log in to the decoy. Servers: $(mnemotrap.hosts).</description>
+    <mitre><id>T1021.004</id></mitre>
+  </rule>
+
+  <rule id="100214" level="10">
+    <if_sid>100210</if_sid>
+    <field name="mnemotrap.alarm">^left_job$</field>
+    <description>Mnemotrap: $(mnemotrap.origin) no longer behaves like the known job $(mnemotrap.job).</description>
     <mitre><id>T1078</id></mitre>
   </rule>
 </group>
