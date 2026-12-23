@@ -1,4 +1,4 @@
-"""Plants and removes bait through the Wazuh API.
+"""Plants and removes bait through the Wazuh API, and reports alarms to it.
 
 This is the only part of Mnemotrap that changes anything on a host. It carries
 out decisions that are already in the database, and it is the only service with
@@ -17,6 +17,7 @@ from redis import Redis
 
 from mnemotrap.deception.policy import Policy
 from mnemotrap.inventory import Inventory
+from mnemotrap.service.alarms import Reporter
 from mnemotrap.service.settings import CHANNEL, Settings
 from mnemotrap.service.store import Store
 from mnemotrap.service.traps import TrapStore
@@ -38,12 +39,6 @@ class Actuator:
         self._redis = redis
         self._asked: dict[str, float] = {}
         """When each host was last asked to remove its bait."""
-        self.is_running = True
-
-    def run(self) -> None:
-        while self.is_running:
-            self.step()
-            time.sleep(INTERVAL)
 
     def step(self) -> None:
         """Bring every bait one step closer to where it should be."""
@@ -97,16 +92,23 @@ def main() -> None:
     store = Store(settings.database_url)
     store.open()
     api = WazuhApi(settings.wazuh_url, settings.wazuh_account)
-    actuator = Actuator(api, store.traps, policy, Redis.from_url(settings.redis_url))
+    redis = Redis.from_url(settings.redis_url)
+    actuator = Actuator(api, store.traps, policy, redis)
+    reporter = Reporter(api, store.alarms, redis, settings.dashboard_url)
+    is_running = True
 
     def stop(*_: object) -> None:
-        actuator.is_running = False
+        nonlocal is_running
+        is_running = False
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     log.info("waiting for decisions")
     try:
-        actuator.run()
+        while is_running:
+            actuator.step()
+            reporter.step()
+            time.sleep(INTERVAL)
     finally:
         store.close()
 

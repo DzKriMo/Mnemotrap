@@ -11,7 +11,7 @@ Both are emptied by the tests.
 import gzip
 import json
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -28,7 +28,7 @@ from mnemotrap.deception.policy import Policy
 from mnemotrap.inventory import Inventory
 from mnemotrap.known_jobs import KnownJobs, Membership
 from mnemotrap.pipeline import Update
-from mnemotrap.service import api, ingest
+from mnemotrap.service import alarms, api, ingest
 from mnemotrap.service.actuator import Actuator
 from mnemotrap.service.settings import CHANNEL, Settings
 from mnemotrap.service.store import Store
@@ -52,7 +52,8 @@ def settings() -> Settings:
     with connect(DATABASE_URL) as connection:
         connection.execute("DROP VIEW IF EXISTS bait_touches")
         connection.execute(
-            "DROP TABLE IF EXISTS actions, sessions, coverage, baits, trap_log, trap_settings"
+            "DROP TABLE IF EXISTS"
+            " actions, sessions, coverage, baits, trap_log, trap_settings, alarms"
         )
     return Settings(REDIS_URL, DATABASE_URL, Path(), None, ("testserver",))
 
@@ -141,12 +142,18 @@ class RecordingApi:
 
     def __init__(self) -> None:
         self.commands: list[tuple[str, ...]] = []
+        self.events: list[dict] = []
         self.is_down = False
 
     def run(self, *command: str) -> None:
         if self.is_down:
             raise OSError("connection refused")
         self.commands.append(command)
+
+    def send_events(self, events: list[str]) -> None:
+        if self.is_down:
+            raise OSError("connection refused")
+        self.events += [json.loads(event)["mnemotrap"] for event in events]
 
 
 @pytest.fixture
@@ -317,6 +324,96 @@ def test_a_known_job_may_try_the_decoy_but_not_use_bait(
     assert [rows[name]["is_known_job"] for name in (job, former, thief)] == [True, False, True]
     assert [rows[name]["trap"] for name in (job, former, thief)] == [None, "caught", "caught"]
     assert [row["session_id"] for row in client.get("/api/trap").json()["unbaited"]] == [former]
+
+
+@pytest.fixture
+def report(
+    api_of_wazuh: RecordingApi, store: Store, monkeypatch: pytest.MonkeyPatch
+) -> Callable[[], list[dict]]:
+    """Let the reporter do its work, and return the new alarms."""
+    monkeypatch.setattr(alarms, "INTERVAL", 0)
+    monkeypatch.setattr(alarms, "RETRY_SECONDS", 0)
+    redis = Redis.from_url(REDIS_URL)
+    reporter = alarms.Reporter(api_of_wazuh, store.alarms, redis, "http://localhost:8420")
+
+    def run() -> list[dict]:
+        api_of_wazuh.events.clear()
+        reporter.step()
+        return sorted(api_of_wazuh.events, key=lambda event: (event["alarm"], event["session"]))
+
+    return run
+
+
+def add_action(session_id: str, sequence: int, target: str, when: str = "now()") -> None:
+    with connect(DATABASE_URL) as connection:
+        connection.execute(
+            "INSERT INTO actions"
+            " (session_id, sequence, time, verb, target, status, host, rule, raw)"
+            f" VALUES (%s, %s, {when}, 'request_access', %s, 'ok', 'vault-01', 'decoy-login', 'x')",
+            (session_id, sequence, target),
+        )
+
+
+def test_each_alarm_reaches_wazuh_once(
+    settings: Settings,
+    store: Store,
+    inventory: Inventory,
+    client: TestClient,
+    api_of_wazuh: RecordingApi,
+    report: Callable[[], list[dict]],
+) -> None:
+    deliver(settings, gzip.decompress(RECORDING.read_bytes()).decode().splitlines())
+    work(store, inventory)
+    assert report() == [], "a high score is no alarm"
+    origins = {row["id"]: row["origin"] for row in store.sessions()}
+    owner, thief, knocker, old, *_ = origins
+    bait = new_bait(store, owner)
+    add_action(thief, 901, bait.login_target)
+    add_action(thief, 902, bait.login_target)
+    add_action(knocker, 901, "ssh://root@vault-01")
+    add_action(old, 901, "ssh://root@vault-01", "now() - interval '2 days'")
+
+    api_of_wazuh.is_down = True
+    assert report() == []
+    assert client.get(f"/api/sessions/{thief}").json()["alarms"] == []
+    api_of_wazuh.is_down = False
+    shared, used, knocked = report()
+    assert (shared["alarm"], shared["session"]) == ("bait_shared", owner)
+    assert shared["other_origin"] == origins[thief]
+    assert (used["alarm"], used["session"]) == ("bait_used", thief)
+    assert used["other_origin"] == origins[owner]
+    assert used["latest_actions"][-1] == f"request_access {bait.login_target} ok"
+    assert len(used["latest_actions"]) == 5
+    assert (knocked["alarm"], knocked["session"]) == ("decoy_login", knocker)
+    assert report() == []
+    work(store, inventory)
+    assert report() == [], "a restart of the worker repeats nothing"
+    [alarm] = client.get(f"/api/sessions/{thief}").json()["alarms"]
+    assert alarm["reason"] == "bait_used"
+
+
+def test_a_job_is_reported_when_it_stops_being_one(
+    settings: Settings, store: Store, inventory: Inventory, report: Callable[[], list[dict]]
+) -> None:
+    deliver(settings, gzip.decompress(RECORDING.read_bytes()).decode().splitlines())
+    work(store, inventory)
+    former, scanner, thief, owner = (row["id"] for row in store.sessions()[:4])
+    bait = new_bait(store, owner)
+    with connect(DATABASE_URL) as connection:
+        connection.execute(
+            "UPDATE sessions SET job = 'Scanner' WHERE id = ANY(%s)", ([former, scanner, thief],)
+        )
+        connection.execute("UPDATE sessions SET left_job_at = 901 WHERE id = %s", (former,))
+    add_action(scanner, 901, "ssh://root@vault-01")
+    add_action(thief, 901, bait.login_target)
+    add_action(former, 901, "ssh://root@vault-01")
+    found = [(event["alarm"], event["session"]) for event in report()]
+    assert found == [
+        ("bait_shared", owner),
+        ("bait_used", thief),
+        ("decoy_login", former),
+        ("left_job", former),
+    ]
 
 
 def test_the_job_of_a_session_is_stored(

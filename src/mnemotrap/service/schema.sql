@@ -85,6 +85,16 @@ CREATE TABLE IF NOT EXISTS trap_log (
     detail  text
 );
 
+-- What Wazuh has been told. Kept apart from the sessions, so that a replay does not
+-- report anything twice.
+CREATE TABLE IF NOT EXISTS alarms (
+    session_id text NOT NULL,
+    reason     text NOT NULL CHECK (reason IN (
+        'bait_used', 'bait_shared', 'decoy_login', 'left_job')),
+    sent       timestamptz NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (session_id, reason)
+);
+
 -- Who read or used which bait, and as which action of their session.
 CREATE OR REPLACE VIEW bait_touches AS
     SELECT baits.id AS bait_id, baits.session_id AS owner_id, actions.session_id,

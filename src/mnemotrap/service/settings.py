@@ -26,6 +26,8 @@ class Settings:
     wazuh_url: str = "https://10.77.0.5:55000"
     wazuh_account: Path = Path("lab/manager/api")
     """Folder with the account and the certificate for the Wazuh API."""
+    dashboard_url: str = "http://localhost:8420"
+    """Where analysts open the dashboard, for links in alarms."""
 
     @classmethod
     def from_environment(cls) -> Settings:
@@ -44,4 +46,5 @@ class Settings:
             known_jobs=Path(os.environ.get("MNEMOTRAP_KNOWN_JOBS", cls.known_jobs)),
             wazuh_url=os.environ.get("MNEMOTRAP_WAZUH_URL", cls.wazuh_url),
             wazuh_account=Path(os.environ.get("MNEMOTRAP_WAZUH_ACCOUNT", cls.wazuh_account)),
+            dashboard_url=os.environ.get("MNEMOTRAP_DASHBOARD_URL", cls.dashboard_url),
         )

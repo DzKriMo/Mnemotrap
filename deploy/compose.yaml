@@ -20,6 +20,7 @@ x-service: &service
     MNEMOTRAP_POLICY: /etc/mnemotrap/policy.yaml
     MNEMOTRAP_KNOWN_JOBS: /etc/mnemotrap/known-jobs.yaml
     MNEMOTRAP_WAZUH_ACCOUNT: /etc/mnemotrap/wazuh
+    MNEMOTRAP_DASHBOARD_URL: http://localhost:${MNEMOTRAP_PORT:-8420}
   volumes:
     - ../lab/inventory.yaml:/etc/mnemotrap/inventory.yaml:ro
     - ./policy.yaml:/etc/mnemotrap/policy.yaml:ro

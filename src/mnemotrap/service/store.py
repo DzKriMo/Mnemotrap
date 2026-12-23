@@ -14,6 +14,7 @@ from psycopg_pool import ConnectionPool
 from mnemotrap.detector.model import Score
 from mnemotrap.mapper.mapper import Coverage
 from mnemotrap.pipeline import Update
+from mnemotrap.service.alarms import AlarmStore
 from mnemotrap.service.traps import TrapStore
 
 Label = Literal["true_positive", "false_positive"]
@@ -77,6 +78,7 @@ class Store:
             url, min_size=1, max_size=5, kwargs={"row_factory": dict_row}, open=False
         )
         self.traps = TrapStore(self._pool)
+        self.alarms = AlarmStore(self._pool)
 
     def open(self) -> None:
         """Connect, waiting for the database if needed, and create the tables."""
@@ -130,6 +132,7 @@ class Store:
         return found[0] | {
             "actions": actions,
             "baits": self.traps.for_session(session_id),
+            "alarms": self.alarms.for_session(session_id),
             "unbaited": next(iter(self.traps.unbaited(session_id)), None),
         }
 

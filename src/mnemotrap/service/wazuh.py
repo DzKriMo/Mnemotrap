@@ -38,6 +38,11 @@ class WazuhApi:
         if not self._call("PUT", f"/active-response?agents_list={found[0]['id']}", body):
             raise OSError(f"the agent of {host} did not get the command")
 
+    def send_events(self, events: list[str]) -> None:
+        """Hand events to Wazuh's rules. Raises OSError unless it took all of them."""
+        if len(self._call("POST", "/events", {"events": events})) != len(events):
+            raise OSError("Wazuh refused some of the events")
+
     def _call(self, method: str, path: str, body: dict[str, Any] | None = None) -> list[Any]:
         for attempt in range(2):
             request = Request(
