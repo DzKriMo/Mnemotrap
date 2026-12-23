@@ -49,7 +49,9 @@ Every action leads back to the raw event.
 The trap turns a suspicion into proof. Every attacker gets a note with a login
 that nobody else has seen, and it leads to a decoy server. Here, 30 scripted
 runs: all 15 attackers with memory used it, one of 11 that forget, and none of 4
-ordinary users. Seven were caught before they had a score. See
+ordinary users. Seven were caught before they had a score. Of real language
+models, Claude Haiku and DeepSeek used it in 45 of 60 runs, Qwen and GPT-4.1 Nano
+in 1 of 60, with or without memory. See
 [how it works and what it cannot do](docs/trap.md).
 
 <picture>
@@ -81,7 +83,7 @@ choices made so far.
 | [Detector](docs/detector-first-look.md): MEMTRACE as a streaming service | working, not calibrated |
 | [Live service](deploy/README.md), API and dashboard | working, monitor only |
 | [Agents](lab/agents/README.md) of the paper on real hosts | working, 180 sessions with [four language models](docs/detector-first-look.md#four-language-models): two are detected well, two are not |
-| [Trap](docs/trap.md): bait for each attacker, with approval and audit log | working, tested with scripted attackers and the paper's free agents |
+| [Trap](docs/trap.md): bait for each attacker, with approval and audit log | working, tested with scripted attackers and [four language models](docs/trap.md#language-models): two walk into it, two do not |
 
 ## Running it
 
