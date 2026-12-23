@@ -13,7 +13,7 @@ can reach the internet.
 | `app-01`, `db-01`, `mail-01` | 10.77.0.14 to 16 | More hosts for the agent scenarios |
 | `vault-01` | 10.77.0.20 | Decoy, a fake SSH server that only bait leads to |
 | `attacker` | 10.77.0.100 to 250 | Runs the attacks, not monitored |
-| `office` | 10.77.1.1 to 200 | Everyday work, not monitored |
+| `office` | 10.77.1.1 to 223 | Everyday work, not monitored |
 
 The hosts are Debian guests under KVM, each with its own auditd and Wazuh
 agent ([decision 1](../docs/decisions.md)). Recreating a host resets it.
@@ -76,8 +76,10 @@ lab/lab.sh everyday --only admin --runs 3
 | `monitoring` | Logs in to every server three times for the same five checks |
 | `scanner` | nmap lists ports and versions in the whole network, the decoy included |
 | `login_scanner` | nmap also tries nine default logins on every server |
+| `intruder` | Not everyday work, only with `--only intruder`: somebody on the backup machine looks around with the backup's login |
 
-Every run has its own address, as if it happened on another day. The tools are the
+Every run has its own address, as if it happened on another day. Each activity has
+a range of them, so that the jobs can be [listed](../deploy/known-jobs.yaml). The tools are the
 real ones. The work of people is made up of typical tickets
 ([people.py](office/people.py)), typed into a real terminal in random order. It is
 used to measure [false alarms](../docs/false-alarms.md).

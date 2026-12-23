@@ -3,7 +3,7 @@
 # day or another person. The kernel picks the address by user, which works for
 # any program, also those that cannot choose one themselves. See desk.py.
 set -eu
-for number in $(seq 1 200); do
+for number in $(seq 1 223); do
     user=$((3000 + number))
     ip address add "10.77.1.$number/23" dev eth0
     ip rule add uidrange "$user-$user" lookup "$user"

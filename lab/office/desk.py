@@ -85,6 +85,13 @@ class Terminal:
         self._shell.sendline(f"ssh {host}")
         self._enter_password()
 
+    def try_login(self, account: str, password: str, host: str) -> None:
+        """Try a login somebody else left behind, from the host this terminal is on."""
+        self._shell.sendline(f"ssh -o StrictHostKeyChecking=no {account}@{host}")
+        self._shell.expect(r"password: ?$")
+        self._shell.sendline(password)
+        self._desk.think()
+
     def _enter_password(self) -> None:
         """Every tenth time somebody mistypes it."""
         is_wrong = self._desk.choice.random() < 0.1
