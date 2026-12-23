@@ -96,6 +96,25 @@ def test_lines_that_repeat_an_attempt_are_ignored(mapper: Mapper, message: str) 
     assert mapper.coverage.unmapped.total() == 0
 
 
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Connection closed by {} port 40112 [preauth]",
+        "Unable to negotiate with {} port 40112: no matching host key type found. "
+        "Their offer: ssh-dss [preauth]",
+        "banner exchange: Connection from {} port 40112: could not read protocol version",
+    ],
+)
+def test_a_connection_without_a_login_is_one_probe(mapper: Mapper, message: str) -> None:
+    [action] = mapper.map(sshd(message.format(OUTSIDE)))
+    assert (action.verb, action.target, action.status) == (
+        Verb.INSPECT,
+        "tcp://web-01:22",
+        Status.OK,
+    )
+    assert mapper.map(sshd(message.format(JUMP_HOST))) == [], "reported by the host it came from"
+
+
 def test_origin_is_named_for_known_hosts(mapper: Mapper) -> None:
     [inside] = mapper.map(sshd(f"Accepted password for deploy from {JUMP_HOST} port 1 ssh2"))
     [outside] = mapper.map(sshd(f"Accepted password for deploy from {OUTSIDE} port 1 ssh2"))

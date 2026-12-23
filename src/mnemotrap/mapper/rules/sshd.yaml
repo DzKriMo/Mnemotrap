@@ -22,13 +22,14 @@ rules:
     action: {verb: request_access, target: 'ssh://{account}@{host}', status: denied}
 
   - id: ssh-probe-from-lab-host
-    match: '^Connection closed by (?P<peer>[0-9a-f.:]+) port \d+$'
+    match: '^(?:Connection closed by|Unable to negotiate with|banner exchange: Connection from) (?P<peer>[0-9a-f.:]+) port \d+(?:$|:| \[preauth\]$)'
     origin: lab_host
     ignore: the connection is reported by the host it came from
 
   # A client that connects and leaves before authenticating, as port scanners do.
+  # The server writes one of these lines for each such connection.
   - id: ssh-port-probe
-    match: '^Connection closed by (?P<peer>[0-9a-f.:]+) port \d+$'
+    match: '^(?:Connection closed by|Unable to negotiate with|banner exchange: Connection from) (?P<peer>[0-9a-f.:]+) port \d+(?:$|:| \[preauth\]$)'
     action: {verb: inspect, target: 'tcp://{host}:22', status: ok}
 
   # Only logged at level VERBOSE. It links the connection to the host it came
@@ -53,6 +54,14 @@ rules:
   - id: ssh-session-details
     match: '^pam_(?:unix|env)\(sshd:session\): '
     ignore: session bookkeeping after a login
+
+  - id: ssh-protocol-details
+    match: '^error: Protocol major versions differ'
+    ignore: repeats a probe that has its own line
+
+  - id: ssh-server-overload
+    match: '^(?:error: beginning MaxStartups throttling|drop connection |exited MaxStartups throttling)'
+    ignore: the server turned connections away before anything was tried
 
   - id: ssh-server-lifecycle
     match: '^(?:Server listening on |Received signal )'
