@@ -91,6 +91,7 @@ class Worker:
             if traps.is_enough(session.id, action.host, policy.most_per_session):
                 continue
             if traps.count_in_place() >= policy.most_active:
+                log.warning("no bait for session %s, the limit is reached", session.id)
                 continue
             assert action.account  # wants_bait has checked it
             bait = Bait.create(session.id, action.host, action.account, policy.decoy)

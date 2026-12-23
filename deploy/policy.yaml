@@ -22,4 +22,6 @@ lifetime_minutes: 60
 # An attacker that moves on gets another bait on the next host, until it has read
 # one.
 most_per_session: 3
-most_active: 50
+# Bait stays until its lifetime is over, so this has to cover all sessions of an
+# hour, up to three times. Sessions beyond it get none, which the worker logs.
+most_active: 400
