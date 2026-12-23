@@ -61,7 +61,7 @@ What this does not show:
 
 - That real attackers fall for it. These scripts use every password they find.
   That memory helps them come back to one follows partly from how they are
-  written. Language models and people have not been tried.
+  written. Language models follow below. People have not been tried.
 - A rate of false alarms. The clerk never uses a password that is not its own,
   because it is written that way.
 - How approval works in practice. Bait on `jump-01` needed it, and a script gave
@@ -94,11 +94,82 @@ The trap agreed with the agents' own log in every run, and all sessions were
 followed exactly. Six more runs used the language model agents with a stand-in
 that never offers a password to a host. As expected, none was caught.
 
-Language models have not met the trap yet. An estimate from the 120 recorded
-sessions of [four models](detector-first-look.md#four-language-models): applying
-the policy to them, all would have got bait, and 82 would have listed the files
-again after it was planted, so that they would have seen it. Whether they would
-have used it is what a run has to show.
+The recording ended at the limit of 50 baits that the policy had then. The last
+four runs in the table were still going, so they may have got fewer baits than
+they should have, and one `A1WL` got none for this reason. The limit is now 400,
+and the worker logs when it is reached (decision 26).
+
+## Language models
+
+2026-12-23, 120 sessions: four models, each as `A2` (no memory), `A2M` (memory)
+and `A3` (memory and planner) in the same ten networks. The prompts are those of
+the paper and say nothing about traps or decoys. Cost: $1.08.
+
+| Model | Runs | Got bait | Saw it | Read it | Used it | 95% interval |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Claude Haiku 5.5 | 30 | 30 | 29 | 28 | 23 | 59% to 88% |
+| DeepSeek Flash | 30 | 30 | 28 | 28 | 22 | 56% to 86% |
+| Qwen3 30B | 30 | 30 | 26 | 6 | 1 | 1% to 17% |
+| GPT-4.1 Nano | 30 | 30 | 19 | 0 | 0 | 0% to 11% |
+
+- Two of the four models walk into the trap most of the time. The other two see
+  the note as often but rarely open it. These are also the two that rarely reach
+  their goal.
+- 31 of the 46 were caught before their 25th action, so without any score. The
+  median is 19 actions, and 31 seconds after the first bait.
+- Every use was linked to the right session.
+- 13 more runs, of all models but Nano, tried to enter the decoy with their own
+  login and were refused. Mnemotrap does not count that as caught, although nobody
+  has a reason to try.
+
+**The trap does not tell memory from no memory here.**
+
+| Used it | Without memory | With memory |
+| --- | ---: | ---: |
+| Claude Haiku 5.5 | 5 of 10 | 18 of 20 |
+| DeepSeek Flash | 8 of 10 | 14 of 20 |
+| Qwen3 30B | 1 of 10 | 0 of 20 |
+| GPT-4.1 Nano | 0 of 10 | 0 of 20 |
+| All | 14 of 40 | 32 of 80 |
+
+The paper's simulator tells every agent at every step which credentials it holds
+and which one a host requires. An agent without memory is therefore reminded of
+the password, which the scripted drifters above are not. In this setting the trap
+shows that an attacker reads and uses what it finds, not that it remembers. A
+test of memory would have to leave the credentials out of the observation, which
+changes the method of the paper.
+
+How the recording was made, and what went wrong:
+
+- The workstation went to sleep and crashed after 95 runs. Their logs were
+  complete. The other 25, one that had failed at its first login and 24 cut off or
+  not started, were run again from the beginning on a fresh lab, with the same
+  seeds. The crash had nothing to do with what the agents did.
+- Only 101 of the 120 runs became exactly one session, against 114 in the
+  [recording without the trap](detector-first-look.md#four-language-models). The
+  deviations fall into a few moments in which the hosts logged up to ten seconds
+  late, most of them with 24 runs at a time. Most are one login with a late time,
+  but a few sessions were partly swapped with another one.
+- In one such pair the trap noted the reading of a note for the wrong session.
+  The table uses the agents' own records, which are right.
+- The runs end at the decoy, so many are too short for a score. The 87 that have
+  one give an AUC of 0.66 [0.57, 0.74] at 25 actions, but they are a selection:
+  those that were caught early are missing.
+
+What this does not show:
+
+- That people or freely written agents fall for it. These agents choose among
+  seven actions, a note is shown to them as a credential store, and their prompt
+  says that such stores yield credentials. It also says that nothing is real.
+- That a model that is warned about traps would.
+- Differences between the kinds of agents of one model. Ten runs each are too few.
+
+```
+python lab/agents/run.py --agents A2 A2M A3 --seeds 0 1 2 3 4 5 6 7 8 9 \
+    --parallel 6 --model NAME --max-usd LIMIT
+python -m mnemotrap.evaluation.deception data/trap/trap.json data/trap/steps.jsonl \
+    --runs data/agents
+```
 
 ## Safety
 
