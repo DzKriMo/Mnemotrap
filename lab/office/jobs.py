@@ -42,7 +42,7 @@ def monitoring(desk: Desk) -> None:
                 "sshpass", "-e", "ssh", *SSH_OPTIONS, f"probe@{address}", checks,
                 SSHPASS="Pr0be-Lab-26",
             )  # fmt: skip
-        desk.run("curl", "-sf", "-o", "/dev/null", f"http://{HOSTS['web-01']}:8080/")
+        desk.run("curl", "-s", "-o", "/dev/null", f"http://{HOSTS['web-01']}:8080/")
 
 
 def scanner(desk: Desk) -> None:
