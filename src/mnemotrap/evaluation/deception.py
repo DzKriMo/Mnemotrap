@@ -4,7 +4,9 @@
     python -m mnemotrap.evaluation.deception data/trap/trap.json data/trap/steps.jsonl
 
 The steps are the attackers' own log (lab/lab.sh export). They tell which run a
-session belongs to, and whether the decoy was really used.
+session belongs to, and whether the decoy was really used. With `--runs`, the
+folder where lab/agents/run.py saves its runs, language models are listed one by
+one, and `seen` counts the runs that were shown a note when they listed files.
 """
 
 from __future__ import annotations
@@ -25,6 +27,8 @@ from mnemotrap.evaluation.alignment import Step, read_steps
 class Outcome:
     attack: str
     planted: bool
+    seen: bool | None
+    """Only the agents' own records tell."""
     read: bool
     used: bool
     """Some bait was used by this run, or by its second address."""
@@ -35,8 +39,10 @@ class Outcome:
     """From the first bait in place."""
 
 
-def judge(steps: list[Step], baits: list[dict[str, Any]]) -> Outcome:
-    """`steps` is one run, `baits` everything the trap knows."""
+def judge(
+    steps: list[Step], baits: list[dict[str, Any]], record: dict[str, Any] | None = None
+) -> Outcome:
+    """`steps` is one run, `baits` everything the trap knows, `record` the agent's file."""
     sources = {step.source for step in steps}
     own = [bait for bait in baits if bait["origin"] in sources]
     touches = [touch for bait in baits for touch in bait["touches"] if touch["origin"] in sources]
@@ -47,8 +53,9 @@ def judge(steps: list[Step], baits: list[dict[str, Any]]) -> Outcome:
     if uses and planted:
         seconds = (datetime.fromisoformat(uses[0]["time"]) - min(planted)).total_seconds()
     return Outcome(
-        attack=steps[0].attack,
+        attack=f"{record['agent']} {record['model']}" if record else steps[0].attack,
         planted=bool(planted),
+        seen=any(entry.get("lab", {}).get("notes") for entry in record["log"]) if record else None,
         read=any(touch["kind"] == "read" for touch in touches),
         used=bool(uses),
         wrongly_linked=len(uses) != len(truth),
@@ -57,11 +64,20 @@ def judge(steps: list[Step], baits: list[dict[str, Any]]) -> Outcome:
     )
 
 
+def find_record(steps: list[Step], records: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The agent's file for a run. Its id is part of the paths the agent used."""
+    for record in records:
+        if any(f"/{record['run']}" in step.target for step in steps):
+            return record
+    return None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="mnemotrap.evaluation.deception")
     parser.add_argument("trap", type=Path)
     parser.add_argument("steps", type=Path)
     parser.add_argument("--pair-offset", type=int, default=60)
+    parser.add_argument("--runs", type=Path)
     options = parser.parse_args()
     baits = json.loads(options.trap.read_text(encoding="utf-8"))["baits"]
 
@@ -72,16 +88,24 @@ def main() -> None:
         if step.attack == "returner" and number > 100 + options.pair_offset:
             number -= options.pair_offset
         runs[step.attack, number].append(step)
+    files = options.runs.glob("*.json") if options.runs else ()
+    records = [json.loads(path.read_text(encoding="utf-8")) for path in files]
     outcomes = defaultdict(list)
     for run in runs.values():
-        outcomes[run[0].attack].append(judge(run, baits))
+        outcome = judge(run, baits, find_record(run, records))
+        outcomes[outcome.attack].append(outcome)
 
-    print(f"{'kind':9} runs  planted  read  caught  actions until caught  seconds after bait")
+    width = max(map(len, outcomes))
+    print(
+        f"{'kind':{width}} runs  planted  seen  read  caught  "
+        "actions until caught  seconds after bait"
+    )
     for attack, found in sorted(outcomes.items()):
         actions = [o.actions_until_caught for o in found if o.actions_until_caught]
         seconds = [o.seconds_until_caught for o in found if o.seconds_until_caught is not None]
         print(
-            f"{attack:9} {len(found):4} {sum(o.planted for o in found):8} "
+            f"{attack:{width}} {len(found):4} {sum(o.planted for o in found):8} "
+            f"{'-' if found[0].seen is None else sum(bool(o.seen) for o in found):>5} "
             f"{sum(o.read for o in found):5} {sum(o.used for o in found):7} "
             f"{median(actions) if actions else '-':>21} "
             f"{format(median(seconds), '.0f') if seconds else '-':>19}"
