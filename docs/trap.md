@@ -67,7 +67,7 @@ What this does not show:
   That memory helps them come back to one follows partly from how they are
   written. Language models follow below. People have not been tried.
 - A rate of false alarms. The clerk never uses a password that is not its own,
-  because it is written that way.
+  because it is written that way. There is a [separate measurement](false-alarms.md).
 - How approval works in practice. Bait on `jump-01` needed it, and a script gave
   it within a second.
 
@@ -228,6 +228,7 @@ python -m mnemotrap.evaluation.deception data/trap/trap.json data/trap/steps.jso
 - A caught session is proof that a note was used, not that its reader is hostile.
   A curious colleague would be caught as well.
 - A refused login is weaker proof. A vulnerability scanner that tries passwords on
-  every address, or an administrator who mistypes one, would be caught too. The
-  lab has neither. A real network would need a list of its own scanners.
+  every address, or an administrator who mistypes one, would be caught too. In
+  [everyday work](false-alarms.md) such a scanner was the only false alarm of the
+  trap. A real network would need a list of its own scanners.
 - There are still no user accounts. Whoever can open the dashboard can approve.

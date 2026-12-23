@@ -71,6 +71,11 @@ login it used.
 The ranking is not right yet for everyone. The two sessions at 0.990 on `jump-01`
 only guess passwords. See the [known limits](docs/detector-first-look.md).
 
+In 140 runs of everyday work, the trap caught nobody except a scanner that tries
+default passwords. The score is no alarm on its own: administrators, backups and
+Ansible look as stateful as the best attackers. See
+[false alarms](docs/false-alarms.md).
+
 ## Status
 
 Early development. See [docs/decisions.md](docs/decisions.md) for the design
@@ -79,12 +84,13 @@ choices made so far.
 | Component | State |
 | --- | --- |
 | [Isolated lab](lab/README.md) with Wazuh and six Linux hosts | working |
-| [Event mapper](docs/mapping-accuracy.md): all verbs except `wait` | working |
+| [Event mapper](docs/mapping-accuracy.md): all verbs, `wait` comes from the sessioniser | working |
 | Sessioniser: follows one attacker across hosts | working |
-| [Detector](docs/detector-first-look.md): MEMTRACE as a streaming service | working, not calibrated |
-| [Live service](deploy/README.md), API and dashboard | working, monitor only |
+| [Detector](docs/detector-first-look.md): MEMTRACE as a streaming service | working, not calibrated, [no alarm on its own](docs/false-alarms.md) |
+| [Live service](deploy/README.md), API and dashboard | working |
 | [Agents](lab/agents/README.md) of the paper on real hosts | working, 180 sessions with [four language models](docs/detector-first-look.md#four-language-models): two are detected well, two are not |
 | [Trap](docs/trap.md): bait for each attacker, with approval and audit log | working, tested with scripted attackers and [four language models](docs/trap.md#language-models): two walk into it, two do not |
+| [Everyday work](docs/false-alarms.md): administrators, backups, Ansible, scanners | false alarms measured on 140 runs |
 
 ## Running it
 
