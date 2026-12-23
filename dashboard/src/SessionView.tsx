@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { type Action, type Label, type SessionDetail, setLabel, useResource } from "./api";
+import { type Action, ALARMS, type Label, type SessionDetail, setLabel, useResource } from "./api";
 import { FeatureEffects } from "./FeatureEffects";
 import { formatDateTime, formatScore, formatTime } from "./format";
 import { ScoreChart } from "./ScoreChart";
@@ -72,6 +72,15 @@ export function SessionView({ id, revision }: { id: string; revision: number }) 
         </p>
       )}
       <SessionTrap id={id} baits={data.baits} unbaited={data.unbaited} />
+      {data.alarms.length > 0 && (
+        <p>
+          Reported to Wazuh:{" "}
+          {data.alarms
+            .map(({ reason, sent }) => `${ALARMS[reason]} (${formatTime(sent)})`)
+            .join(", ")}
+          .
+        </p>
+      )}
       {data.features ? (
         <div className="panels">
           <section>

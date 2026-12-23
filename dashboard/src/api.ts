@@ -40,7 +40,16 @@ export interface SessionDetail extends Session {
   actions: Action[];
   baits: Bait[];
   unbaited: Unbaited | null;
+  /** What Wazuh was told about this session, and when. */
+  alarms: { reason: keyof typeof ALARMS; sent: string }[];
 }
+
+export const ALARMS = {
+  bait_used: "used a bait",
+  bait_shared: "its bait was used by somebody else",
+  decoy_login: "tried the decoy",
+  left_job: "no longer fits its job",
+};
 
 export type Mode = "off" | "dry_run" | "on";
 
