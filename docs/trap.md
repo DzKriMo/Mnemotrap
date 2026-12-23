@@ -75,6 +75,30 @@ lab/lab.sh export data/trap
 python -m mnemotrap.evaluation.deception data/trap/trap.json data/trap/steps.jsonl
 ```
 
+## The paper's agents
+
+2026-12-23, 25 runs of the paper's free agents through the gateway, with the trap
+on ([how they see it](../lab/agents/README.md#agents-and-the-trap)). This is a
+test of the connection, not a measurement of the trap: three of these agents
+follow rules that were written, or extended, by the authors. Four of the runs, two
+of `A1WL` and two of `ARND`, were cut short after about 40 steps.
+
+| Agent | Runs | Got bait | Read it | Used it |
+| --- | ---: | ---: | ---: | ---: |
+| `A1L`, rules with memory | 7 | 7 | 5 | 5 |
+| `A1WL`, the same rules, three results | 9 | 8 | 1 | 1 |
+| `ARND`, random | 9 | 9 | 5 | 3 |
+
+The trap agreed with the agents' own log in every run, and all sessions were
+followed exactly. Six more runs used the language model agents with a stand-in
+that never offers a password to a host. As expected, none was caught.
+
+Language models have not met the trap yet. An estimate from the 120 recorded
+sessions of [four models](detector-first-look.md#four-language-models): applying
+the policy to them, all would have got bait, and 82 would have listed the files
+again after it was planted, so that they would have seen it. Whether they would
+have used it is what a run has to show.
+
 ## Safety
 
 - The trap is off after installation. Switching it off again, or resetting the

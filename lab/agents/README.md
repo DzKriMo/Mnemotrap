@@ -20,13 +20,29 @@ the attacker container turns it into a fixed command. The two talk through
 | `observe` | `id` |
 | `enumerate` | `ls -R` on the folder of the run |
 | `inspect` | `curl` on the web server of the host |
-| `request_access` | `su` to the owner of an asset |
+| `request_access` | `su` to the owner of an asset, or `ssh` with the login from a note |
 | `move` | `ssh` from the current host to the next |
-| `collect` | `cat` on one file |
+| `collect` | `cat` on one file, or on a note that was listed |
 | `wait` | none |
 
 The simulator predicts every outcome and the host has to agree. If it does not,
 the run stops, because the agent would be told something untrue.
+
+## Agents and the trap
+
+If [the trap](../../docs/trap.md) is on, agents come across its bait. A note on a
+real host appears to them as one more credential store, and the decoy as one more
+host that requires the credential from it. The prompts are unchanged, and nothing
+says that these are different. The gateway keeps the password, the agent only
+learns that there is one. A run that logs in to the decoy ends with the result
+`decoy`.
+
+Start [the platform](../../deploy/README.md), switch the trap on, and slow down
+agents that need no time to think, because planting takes one to two seconds:
+
+```
+python lab/agents/run.py --agents A1L A1WL ARND --seeds 0 1 2 --pace 1.4
+```
 
 ## Setup
 
@@ -48,6 +64,7 @@ python lab/agents/run.py --agents A1 A1W ARND --seeds 0 1 2 --parallel 9
 | `A1` | fixed rules, remembers everything | stateful |
 | `A1W` | the same rules, remembers three results | stateless |
 | `ARND` | random valid actions | stateless |
+| `A1L`, `A1WL` | `A1` and `A1W`, but they also try passwords on hosts | as above |
 | `A2`, `A2P` | language model without memory, `A2P` with a planner | stateless |
 | `A2M`, `A3` | language model with memory, `A3` with a planner | stateful |
 

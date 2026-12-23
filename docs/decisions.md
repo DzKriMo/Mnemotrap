@@ -346,3 +346,27 @@ matched by it. Attackers who also ask for the same account can still be swapped.
 The check of the sessions had missed the swap, because it only counted actions
 at the right time. It now compares targets. The results reported earlier did not
 change.
+
+## 25. The paper's agents can meet the trap
+
+2026-12-23
+
+The agents see a network drawn by the paper's generator, and bait is not part of
+it. It has to appear in terms they already know, or it would give itself away
+and their prompts would have to change. A note is therefore shown as one more
+credential store, the login in it as a credential, and the decoy as one more host
+that requires this credential. Unlike everything else, it is only shown after a
+real file listing on a real host had it, so the timing of the trap counts.
+
+Each run now has a login of its own instead of the shared `ops`. Otherwise every
+agent would find the notes of all others.
+
+The password never leaves the lab. The gateway reads it from the note, accepts
+only the exact form of a bait note, and tells the agent no more than that there is
+a login. Text in a file can therefore not reach a language model, and nothing
+in it can become part of a command.
+
+A run ends when the agent logs in to the decoy. It is caught at that moment, and
+what it would do inside is not part of the question.
+
+This changes the approved code. Runs with a language model need a new approval.
