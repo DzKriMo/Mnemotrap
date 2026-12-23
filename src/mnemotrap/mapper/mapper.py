@@ -63,8 +63,9 @@ class Mapper:
             self._rules.setdefault(file.source, []).extend(file.rules)
         self._commands = CommandMapper(load_command_rules(), inventory)
         self._reorder = ReorderBuffer()
-        self._departed: dict[tuple[str, int], None] = {}
-        """Departures reported lately, by host and audit serial number."""
+        self._departed: dict[tuple[str, datetime, int], None] = {}
+        """Departures reported lately, by host, time and audit serial number. The
+        number alone is not enough: it starts again when the host does."""
         self._processes = ProcessTracker(inventory)
         self.coverage = Coverage()
 
@@ -147,7 +148,7 @@ class Mapper:
         In its turn it is reported once more, with the account from the command
         line, which only the start of the process shows.
         """
-        key = (event.host, audit.serial)
+        key = (event.host, event.time, audit.serial)
         if audit.call is not Call.CONNECT or not audit.peer:
             return []
         if key in self._departed and not is_ordered:

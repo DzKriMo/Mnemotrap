@@ -150,6 +150,9 @@ class Sessioniser:
     ) -> Iterator[tuple[Session, Action]]:
         since = since or self._newest or item.time
         if isinstance(item, LoginOpened):
+            # After a restart of the host the numbers begin again. Whoever had this
+            # one before must not get the actions of the new login.
+            self._by_login.pop((item.host, item.login_session), None)
             self._opened[item.host, item.process] = item
             self._join_login(item.host, item.process)
         elif isinstance(item, SshDeparture):

@@ -26,6 +26,9 @@ SETTLE = timedelta(seconds=10)
 KEEP_EXITED = timedelta(minutes=10)
 KEEP_RUNNING = timedelta(days=1)
 CLEANING = timedelta(minutes=1)
+RESTART = timedelta(seconds=5)
+"""Events this far apart never have their serial numbers the wrong way round,
+unless the host was restarted in between."""
 
 
 @dataclass(frozen=True)
@@ -94,12 +97,15 @@ class ProcessTracker:
         self._running: dict[str, dict[int, Process]] = {}
         """Processes not released yet, by host, in the order of their start."""
         self._cleaned: datetime | None = None
+        self._newest: dict[str, tuple[datetime, int]] = {}
+        """Time and serial number of the latest event of each host."""
 
     def add(
         self, host: str, time: datetime, event: AuditEvent, evidence: Evidence
     ) -> list[Process]:
         """Take in one event and return the processes that are now complete."""
-        complete = self.expire(host, time)
+        complete = self._notice_restart(host, time, event.serial)
+        complete += self.expire(host, time)
         if event.granted:
             pid, granted = event.granted
             process = self._processes.get((host, pid))
@@ -137,6 +143,22 @@ class ProcessTracker:
             if process.released:
                 complete.append(_continue(process, evidence, opened=[opened]))
         return complete
+
+    def _notice_restart(self, host: str, time: datetime, serial: int) -> list[Process]:
+        """Forget the processes of a host that was restarted, and return those that
+        were still running. Their numbers are given out again, and a new command
+        would be taken for part of an old one."""
+        newest, highest = self._newest.get(host, (time, serial))
+        if time >= newest:
+            self._newest[host] = (time, serial)
+        if serial >= highest or time - newest <= RESTART:
+            return []
+        ended = list(self._running.pop(host, {}).values())
+        for process in ended:
+            process.released = True
+        for key in [key for key in self._processes if key[0] == host]:
+            del self._processes[key]
+        return ended
 
     def find(self, host: str, pid: int) -> Process | None:
         return self._processes.get((host, pid))

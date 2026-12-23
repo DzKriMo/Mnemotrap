@@ -366,3 +366,27 @@ def test_departures_name_the_account(
     found += mapper.flush()
     accounts = [item.account for item in found if isinstance(item, SshDeparture)]
     assert accounts == [None, account]
+
+
+def test_a_restarted_host_uses_its_numbers_again(mapper: Mapper, host: Host) -> None:
+    """Process 10, the parent of everything here, prepares a login before the restart
+    and is the shell of an attacker afterwards."""
+
+    def hop(second: float) -> list[RawEvent]:
+        connect = host.connect(6, second, "10.77.0.11", 22, 0)
+        ssh = replace(connect, message=connect.message.replace("/bin/x", "/bin/ssh"))
+        return [host.start(6, second - 0.1, "ssh", "deploy@web-01"), ssh]
+
+    def observe(*events: RawEvent) -> tuple[list[str], int]:
+        found = [item for event in events for item in mapper.map(event)]
+        found += mapper.tick(events[-1].time + timedelta(seconds=30))
+        actions = [item.target for item in found if isinstance(item, Action)]
+        return actions, sum(isinstance(item, SshDeparture) for item in found)
+
+    setup = ("run-parts", "--lsbsysinit", "/etc/update-motd.d")
+    prepare = host.start(10, 0, "/usr/bin/env", "-i", "PATH=/bin", *setup)
+    assert observe(prepare, host.start(5, 1, "id"), *hop(2)) == ([], 2)
+    host.serial = count(100)
+    actions, departures = observe(host.start(9, 600, "bash"), host.start(5, 601, "id"), *hop(602))
+    assert actions == ["host://file-01/identity"]
+    assert departures == 2

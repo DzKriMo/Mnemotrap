@@ -211,3 +211,19 @@ def test_commands_do_not_wait_forever(sessioniser: Sessioniser) -> None:
     # The session exists now, so a command that arrives later is not held back.
     assert len(list(sessioniser.add(command(30, "jump-01", "1")))) == 1
     assert len(sessioniser.sessions) == 1
+
+
+def test_login_numbers_begin_again_when_a_host_restarts(sessioniser: Sessioniser) -> None:
+    """The login of the second attacker is logged late, after its first command."""
+    first, second = run(
+        sessioniser,
+        attempt(0, "jump-01", ALICE, 700),
+        opened(0.1, "jump-01", 700, "1"),
+        command(1, "jump-01", "1"),
+        opened(600, "jump-01", 700, "1"),
+        command(600.1, "jump-01", "1"),
+        attempt(600.2, "jump-01", BOB, 700),
+        command(601, "jump-01", "1"),
+    )
+    assert [first.origin, second.origin] == [ALICE, BOB]
+    assert [len(first.actions), len(second.actions)] == [2, 3]
