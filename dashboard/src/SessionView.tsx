@@ -57,7 +57,7 @@ export function SessionView({ id, revision }: { id: string; revision: number }) 
         </button>
         {labelError && <span className="error">Not saved. {labelError}</span>}
       </div>
-      <SessionTrap id={id} baits={data.baits} />
+      <SessionTrap id={id} baits={data.baits} unbaited={data.unbaited} />
       {data.features ? (
         <div className="panels">
           <section>

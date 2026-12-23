@@ -13,7 +13,7 @@ export interface Session {
   score: number | null;
   features: Features | null;
   label: Label;
-  /** State of its bait, or "read" or "caught" once it was touched. */
+  /** State of its bait, "read" once it was read, or "caught". */
   trap: string | null;
 }
 
@@ -34,6 +34,7 @@ export interface Action {
 export interface SessionDetail extends Session {
   actions: Action[];
   baits: Bait[];
+  unbaited: Unbaited | null;
 }
 
 export type Mode = "off" | "dry_run" | "on";
@@ -58,9 +59,20 @@ export interface Bait {
   touches: Touch[];
 }
 
+/** Login attempts at the decoy without bait, by one session. */
+export interface Unbaited {
+  session_id: string;
+  origin: string;
+  /** Of the first attempt, like the account. */
+  time: string;
+  account: string;
+  attempts: number;
+}
+
 export interface Trap {
   mode: Mode;
   baits: Bait[];
+  unbaited: Unbaited[];
   log: {
     id: number;
     time: string;

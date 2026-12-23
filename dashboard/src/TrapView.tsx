@@ -1,5 +1,14 @@
 import { useState } from "react";
-import { type Bait, decide, type Mode, setMode, type Touch, type Trap, useResource } from "./api";
+import {
+  type Bait,
+  decide,
+  type Mode,
+  setMode,
+  type Touch,
+  type Trap,
+  type Unbaited,
+  useResource,
+} from "./api";
 import { formatDateTime, formatTime } from "./format";
 
 const MODES: { mode: Mode; name: string; effect: string }[] = [
@@ -43,7 +52,8 @@ export function TrapView({ revision }: { revision: number }) {
       <h1>Trap</h1>
       <p className="hint">
         Each attacker gets a note with a login nobody else has seen. It leads to a decoy server.
-        Whoever uses it is caught, whatever address or account they come from.
+        Whoever uses it is caught, whatever address or account they come from. So is whoever tries
+        the decoy without it, because nobody has a reason to go there.
       </p>
       <div className="verdict" role="group" aria-label="Mode of the trap">
         {MODES.map(({ mode, name }) => (
@@ -93,6 +103,35 @@ export function TrapView({ revision }: { revision: number }) {
           </tbody>
         </table>
       )}
+      {data.unbaited.length > 0 && (
+        <>
+          <h2>Tried the decoy without bait</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Session</th>
+                <th>First attempt</th>
+                <th>As</th>
+                <th className="number">Attempts</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.unbaited.map((visit) => (
+                <tr key={visit.session_id}>
+                  <td>
+                    <a href={`#/session/${encodeURIComponent(visit.session_id)}`}>
+                      {visit.origin}
+                    </a>
+                  </td>
+                  <td>{formatDateTime(visit.time)}</td>
+                  <td className="code">{visit.account}</td>
+                  <td className="number">{visit.attempts}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
       <h2>Log</h2>
       <table className="compact">
         <tbody>
@@ -132,11 +171,29 @@ function Decision({ bait, act }: { bait: Bait; act: (request: Promise<void>) => 
 }
 
 /** What the trap knows about one session, in plain sentences. */
-export function SessionTrap({ id, baits }: { id: string; baits: Bait[] }) {
-  if (baits.length === 0) return null;
+export function SessionTrap({
+  id,
+  baits,
+  unbaited,
+}: {
+  id: string;
+  baits: Bait[];
+  unbaited: Unbaited | null;
+}) {
+  if (baits.length === 0 && !unbaited) return null;
   return (
     <section>
       <h2>Trap</h2>
+      {unbaited && (
+        <ul className="trap">
+          <li>
+            {formatTime(unbaited.time)}: tried to log in to the decoy as{" "}
+            <strong>{unbaited.account}</strong>, without bait
+            {unbaited.attempts > 1 && `, ${unbaited.attempts} attempts in total`}. Nobody has a
+            reason to go there.
+          </li>
+        </ul>
+      )}
       {baits.map((bait) => (
         <ul key={bait.id} className="trap">
           <li>
