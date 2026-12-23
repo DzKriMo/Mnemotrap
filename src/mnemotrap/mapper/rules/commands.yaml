@@ -10,8 +10,9 @@
 # repetition and `whoami` then `uname` is not. See decision 8.
 version: 1
 
-# Commands the system runs by itself at login, recognised by an ancestor.
-session_setup: '^/usr/bin/env -i PATH=\S+ run-parts --lsbsysinit /etc/update-motd\.d'
+# Commands the system runs by itself at login, recognised by an ancestor, and
+# those of the shell's own start and end files when somebody works at a terminal.
+session_setup: '^/usr/bin/env -i PATH=\S+ run-parts --lsbsysinit /etc/update-motd\.d|^(?:id -u|dircolors -b|/usr/bin/clear_console -q|/bin/sh /usr/bin/lesspipe)$'
 
 # Programs that switch the user. The audit log has a verdict for every call.
 # sudo names the user in an option, su as its first plain argument.
@@ -30,6 +31,7 @@ known_files:
   - {verb: enumerate, target: 'host://{host}/accounts', files: [/etc/passwd, /etc/group, /etc/shadow]}
   - {verb: enumerate, target: 'host://{host}/neighbours', files: [/etc/hosts, /proc/net/arp]}
   - {verb: observe, target: 'host://{host}/system', files: [/etc/os-release, /etc/issue, /etc/hostname, /etc/debian_version, /proc/version, /proc/cpuinfo]}
+  - {verb: observe, target: 'host://{host}/logs', files: [/var/log/auth.log, /var/log/syslog]}
 
 commands:
   - {id: cmd-identity, programs: [whoami, id, groups, logname], verb: observe, target: 'host://{host}/identity'}
@@ -38,6 +40,9 @@ commands:
   - {id: cmd-processes, programs: [ps, top, htop, pgrep, pstree], verb: observe, target: 'host://{host}/processes'}
   - {id: cmd-storage, programs: [df, mount, lsblk, findmnt], verb: observe, target: 'host://{host}/storage'}
   - {id: cmd-environment, programs: [env, printenv, locale], verb: observe, target: 'host://{host}/environment'}
+
+  - {id: cmd-services, programs: [systemctl], arguments: '^(?:-\S+ ?)*$|(?:^| )(?:status|show|cat|is-\w+|list-[\w-]+)(?: |$)', verb: observe, target: 'host://{host}/services'}
+  - {id: cmd-logs, programs: [journalctl], arguments: '^(?!.*--(?:vacuum|rotate|flush))', verb: observe, target: 'host://{host}/logs'}
 
   - {id: cmd-neighbours, programs: [arp], verb: enumerate, target: 'host://{host}/neighbours'}
   - {id: cmd-ip-neighbours, programs: [ip], arguments: '^(?:-\S+ )*n(?:eigh\w*)?\b', verb: enumerate, target: 'host://{host}/neighbours'}

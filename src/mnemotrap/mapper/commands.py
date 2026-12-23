@@ -14,6 +14,8 @@ from mnemotrap.actions import Evidence, Status, Verb
 from mnemotrap.inventory import Inventory
 from mnemotrap.mapper.process import EACCES, EINPROGRESS, Connection, Process
 
+UNSPECIFIED = ("0.0.0.0", "::")
+
 
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -279,8 +281,9 @@ class CommandMapper:
     def _connections(self, process: Process) -> Iterable[Finding]:
         by_address: dict[str, dict[int, list[Connection]]] = {}
         for connection in process.connections:
-            # Port 0 is a routing lookup by the resolver, nothing is sent.
-            if connection.port:
+            # Port 0 and the unspecified address are lookups by the resolver,
+            # nothing is sent.
+            if connection.port and connection.address not in UNSPECIFIED:
                 ports = by_address.setdefault(connection.address, {})
                 ports.setdefault(connection.port, []).append(connection)
         for address, ports in by_address.items():

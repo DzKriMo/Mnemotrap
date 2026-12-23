@@ -6,11 +6,14 @@ has read the note, whatever address or account they come from.
 
 from __future__ import annotations
 
+import re
 import secrets
 import string
 from dataclasses import dataclass
 
 LETTERS = string.ascii_letters + string.digits
+NOTE = re.compile(r"vault-access-[0-9a-f]{6}\.txt")
+"""Name of a note. Must match `Bait.file_target`."""
 
 
 @dataclass(frozen=True)

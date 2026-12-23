@@ -65,7 +65,7 @@ class Mapper:
         self._reorder = ReorderBuffer()
         self._departed: dict[tuple[str, int], None] = {}
         """Departures reported lately, by host and audit serial number."""
-        self._processes = ProcessTracker()
+        self._processes = ProcessTracker(inventory)
         self.coverage = Coverage()
 
     def map(self, event: RawEvent) -> list[Observation]:

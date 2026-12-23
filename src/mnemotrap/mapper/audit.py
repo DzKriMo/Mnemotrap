@@ -95,6 +95,14 @@ class AuditEvent:
         return None
 
     @property
+    def owner(self) -> str:
+        """Account that owns the opened object, empty if unknown."""
+        for name, fields in self.records:
+            if name == "PATH" and fields.get("nametype") != "PARENT":
+                return fields.get("OUID", "").strip('"')
+        return ""
+
+    @property
     def granted(self) -> tuple[int, bool] | None:
         """For a verdict of sudo or su: its process number and the outcome."""
         fields = self.first("USER_CMD") or self.first("USER_AUTH")

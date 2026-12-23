@@ -53,11 +53,18 @@ class Host:
         return self.event(second, self.call(EXIT, pid, a0=f"{code:x}"))
 
     def open(
-        self, pid: int, second: float, path: str, error: int = 0, mode: str = "0100640", **fields
+        self,
+        pid: int,
+        second: float,
+        path: str,
+        error: int = 0,
+        mode: str = "0100640",
+        owner: str = "u",
+        **fields: object,
     ) -> RawEvent:
         extra = f' type=CWD @ cwd="/home/u" type=PATH @ item=0 name="{path}" mode={mode} '
         values = {"a0": "ffffff9c", "exit": -error if error else 3} | fields
-        extra += "nametype=NORMAL"
+        extra += f'nametype=NORMAL\x1dOUID="{owner}"'
         return self.event(second, self.call(OPENAT, pid, extra, **values))
 
     def connect(self, pid: int, second: float, address: str, port: int, error: int) -> RawEvent:
@@ -175,6 +182,49 @@ def test_file_opened_relative_to_a_directory(mapper: Mapper, host: Host) -> None
         host.exit(5, 0.03),
     )
     assert run(mapper, *events) == [(Verb.COLLECT, "file://file-01/srv/data/payroll.csv", "ok")]
+
+
+def test_places_are_found_when_the_way_there_was_not_recorded(mapper: Mapper, host: Host) -> None:
+    """rsync of /home: nothing above the notes is watched. The owner tells whose they are."""
+    note = "vault-access-3f9a2c.txt"
+    events = (
+        host.start(5, 0, "rsync", "--server", "--sender", ".", "/home"),
+        host.open(5, 0.01, "notes", mode="040755", a0="4", exit=5, owner="deploy01"),
+        host.open(5, 0.02, "backup.txt", a0="5", owner="deploy01"),
+        host.open(5, 0.03, "notes", mode="040755", a0="4", exit=5, owner="sysop"),
+        host.open(5, 0.04, "runbook.txt", a0="5", owner="sysop"),
+        host.open(5, 0.05, note, a0="6", owner="probe"),
+        host.exit(5, 0.06),
+    )
+    assert run(mapper, *events) == [
+        (Verb.COLLECT, "file://file-01/home/deploy01/notes/backup.txt", "ok"),
+        (Verb.COLLECT, "file://file-01/home/sysop/notes/runbook.txt", "ok"),
+        (Verb.COLLECT, f"file://file-01/home/probe/notes/{note}", "ok"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("systemctl status cron --no-pager", [(Verb.OBSERVE, "host://file-01/services", "ok")]),
+        ("systemctl --failed", [(Verb.OBSERVE, "host://file-01/services", "ok")]),
+        ("systemctl restart cron", []),
+        ("journalctl -u cron -n 20", [(Verb.OBSERVE, "host://file-01/logs", "ok")]),
+        ("journalctl --vacuum-size=100M", []),
+        ("tail -n 30 /var/log/auth.log", [(Verb.OBSERVE, "host://file-01/logs", "ok")]),
+        ("id -u", []),
+        ("dircolors -b", []),
+    ],
+)
+def test_commands_of_administrators(
+    mapper: Mapper, host: Host, command: str, expected: list[tuple[Verb, str, str]]
+) -> None:
+    assert run(mapper, host.start(5, 0, *command.split()), host.exit(5, 0.01)) == expected
+
+
+def test_listening_everywhere_is_no_connection(mapper: Mapper, host: Host) -> None:
+    events = (host.start(5, 0, "sshd", "-t"), host.connect(5, 0.01, "0.0.0.0", 22, 0))
+    assert run(mapper, *events, host.exit(5, 0.02)) == []
 
 
 def test_writing_a_sensitive_file_is_not_a_read(mapper: Mapper, host: Host) -> None:

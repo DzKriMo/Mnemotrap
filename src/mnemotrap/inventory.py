@@ -20,6 +20,13 @@ class Host(BaseModel):
     def is_sensitive(self, path: str) -> bool:
         return any(_is_below(root, path) for root in self.sensitive)
 
+    def watched_place(self, name: str, owner: str) -> str | None:
+        """The sensitive path that ends in this name. A star is taken as the owner,
+        because it stands for home folders."""
+        places = {root.replace("*", owner) for root in self.sensitive if owner or "*" not in root}
+        found = [place for place in places if place.endswith(f"/{name}")]
+        return found[0] if len(found) == 1 else None
+
 
 def _is_below(root: str, path: str) -> bool:
     wanted, found = root.split("/"), path.split("/")
@@ -45,3 +52,6 @@ class Inventory(BaseModel):
 
     def is_sensitive(self, host: str, path: str) -> bool:
         return host in self.hosts and self.hosts[host].is_sensitive(path)
+
+    def watched_place(self, host: str, name: str, owner: str) -> str | None:
+        return self.hosts[host].watched_place(name, owner) if host in self.hosts else None

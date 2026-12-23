@@ -15,6 +15,8 @@ from datetime import datetime, timedelta
 from itertools import takewhile
 
 from mnemotrap.actions import Evidence
+from mnemotrap.deception.bait import NOTE
+from mnemotrap.inventory import Inventory
 from mnemotrap.mapper.audit import AT_FDCWD, WRITE_ONLY, X86_64, AuditEvent, Call
 
 EACCES = 13
@@ -58,6 +60,8 @@ class Process:
     directory: str = "/"
     arguments: tuple[str, ...] = ()
     opened: list[Opened] = field(default_factory=list)
+    descriptors: dict[int, str] = field(default_factory=dict)
+    """Directories this process has opened, by the number it got for them."""
     connections: list[Connection] = field(default_factory=list)
     exit_code: int | None = None
     granted: bool | None = None
@@ -84,7 +88,8 @@ class Process:
 
 
 class ProcessTracker:
-    def __init__(self) -> None:
+    def __init__(self, inventory: Inventory) -> None:
+        self._inventory = inventory
         self._processes: dict[tuple[str, int], Process] = {}
         self._running: dict[str, dict[int, Process]] = {}
         """Processes not released yet, by host, in the order of their start."""
@@ -127,7 +132,7 @@ class ProcessTracker:
             if process.released:
                 complete.append(_continue(process, evidence, connections=[connection]))
         elif event.call is Call.OPEN and event.path:
-            opened = _opened(process, time, event, fields, evidence)
+            opened = self._opened(process, time, event, fields, evidence)
             process.opened.append(opened)
             if process.released:
                 complete.append(_continue(process, evidence, opened=[opened]))
@@ -174,6 +179,57 @@ class ProcessTracker:
         process.arguments = event.arguments or ()
         process.directory = event.directory or process.directory
 
+    def _opened(
+        self,
+        process: Process,
+        time: datetime,
+        event: AuditEvent,
+        fields: dict[str, str],
+        evidence: Evidence,
+    ) -> Opened:
+        path, is_directory = event.path or ("", False)
+        is_openat = fields["arch"] == X86_64 and fields["syscall"] == "257"
+        flags = int(fields["a2" if is_openat else "a1"], 16)
+        error = _error(fields)
+        if path.startswith("/"):
+            pass
+        elif is_openat and fields["a0"] != AT_FDCWD:
+            path = self._below_descriptor(process, int(fields["a0"], 16), path, event.owner)
+        else:
+            path = posixpath.join(event.directory or process.directory, path)
+        path = posixpath.normpath(path)
+        if is_directory and not error:
+            process.descriptors[int(fields.get("exit", "-1"))] = path
+        return Opened(
+            time=time,
+            path=path,
+            is_directory=is_directory,
+            is_read=flags & 0o3 != WRITE_ONLY,
+            error=error,
+            evidence=evidence,
+        )
+
+    def _below_descriptor(self, process: Process, number: int, path: str, owner: str) -> str:
+        """Resolve a path given relative to an open directory.
+
+        The record holds the number of that directory, not its name. Only
+        directories in watched places are recorded. So if this one was not, the
+        path itself can be where a watched place begins, or a note, which is
+        watched on its own.
+        """
+        if number in process.descriptors:
+            return posixpath.join(process.descriptors[number], path)
+        if place := self._inventory.watched_place(process.host, path, owner):
+            return place
+        if NOTE.fullmatch(path) and owner:
+            return f"/home/{owner}/notes/{path}"
+        # Tools may copy the number. They open a directory right before its
+        # entries, so it is the last one.
+        for opened in reversed(process.opened):
+            if opened.is_directory and not opened.error:
+                return posixpath.join(opened.path, path)
+        return posixpath.join(process.directory, path)
+
     def expire(self, host: str, now: datetime) -> list[Process]:
         """Release processes of a host that have been running for long."""
         self._forget(now)
@@ -217,42 +273,3 @@ def _continue(
 
 def _error(fields: dict[str, str]) -> int:
     return max(0, -int(fields.get("exit", "0")))
-
-
-def _opened(
-    process: Process,
-    time: datetime,
-    event: AuditEvent,
-    fields: dict[str, str],
-    evidence: Evidence,
-) -> Opened:
-    path, is_directory = event.path or ("", False)
-    is_openat = fields["arch"] == X86_64 and fields["syscall"] == "257"
-    flags = int(fields["a2" if is_openat else "a1"], 16)
-    if path.startswith("/"):
-        pass
-    elif is_openat and fields["a0"] != AT_FDCWD:
-        path = _join_descriptor(process, path)
-    else:
-        path = posixpath.join(event.directory or process.directory, path)
-    return Opened(
-        time=time,
-        path=posixpath.normpath(path),
-        is_directory=is_directory,
-        is_read=flags & 0o3 != WRITE_ONLY,
-        error=_error(fields),
-        evidence=evidence,
-    )
-
-
-def _join_descriptor(process: Process, path: str) -> str:
-    """Resolve a path given relative to an open directory.
-
-    The record holds the descriptor number, not the directory. Tools that walk
-    a tree open the directory right before its entries, so the last directory
-    this process opened is used.
-    """
-    for opened in reversed(process.opened):
-        if opened.is_directory and not opened.error:
-            return posixpath.join(opened.path, path)
-    return posixpath.join(process.directory, path)
