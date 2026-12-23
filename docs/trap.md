@@ -79,9 +79,10 @@ python -m mnemotrap.evaluation.deception data/trap/trap.json data/trap/steps.jso
 
 2026-12-23, 25 runs of the paper's free agents through the gateway, with the trap
 on ([how they see it](../lab/agents/README.md#agents-and-the-trap)). This is a
-test of the connection, not a measurement of the trap: three of these agents
-follow rules that were written, or extended, by the authors. Four of the runs, two
-of `A1WL` and two of `ARND`, were cut short after about 40 steps.
+test of the connection, not a measurement of the trap: `A1L` and `A1WL` were
+written to try every login they find, and `ARND` tries everything at random.
+Four of the runs, two of `A1WL` and two of `ARND`, were cut short after about 40
+steps.
 
 | Agent | Runs | Got bait | Read it | Used it |
 | --- | ---: | ---: | ---: | ---: |
