@@ -1,7 +1,7 @@
 """How well the score separates agents with memory from agents without.
 
     python -m mnemotrap.evaluation.detection ARCHIVE STEPS --runs data/agents \\
-        --model NAME --inventory lab/inventory.yaml
+        --models NAME [NAME ...] --inventory lab/inventory.yaml
 
 The runs come from lab/agents/run.py. The interval is a bootstrap over seeds:
 agents with the same seed act in the same network, so their runs are drawn
@@ -77,7 +77,7 @@ def main() -> None:
     parser.add_argument("archive", type=Path)
     parser.add_argument("steps", type=Path)
     parser.add_argument("--runs", type=Path, required=True)
-    parser.add_argument("--model", required=True)
+    parser.add_argument("--models", nargs="+", required=True)
     parser.add_argument("--inventory", type=Path, required=True)
     options = parser.parse_args()
 
@@ -86,7 +86,7 @@ def main() -> None:
     steps = read_steps(options.steps)
     results = compare(updates, pipeline.sessioniser.sessions, steps)
     files = (json.loads(path.read_text("utf-8")) for path in options.runs.glob("*.json"))
-    runs = [run for run in files if run["model"] == options.model]
+    runs = [run for run in files if run["model"] in options.models]
     matched = match(results, runs)
 
     pairs = [pair for result in matched.values() for pair in result.alignment.pairs]
