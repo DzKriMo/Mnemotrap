@@ -18,6 +18,7 @@ from mnemotrap.mapper.event import RawEvent
 
 SOURCE = "cowrie"
 LOCATION = "/decoy-logs/cowrie.json"
+RULE = "decoy-login"
 
 
 def parse(record: dict[str, Any]) -> RawEvent:
@@ -62,6 +63,6 @@ def read(event: RawEvent, inventory: Inventory) -> Action | SshArrival | None:
         origin=origin,
         account=entry["username"],
         process=event.process,
-        rule="decoy-login",
+        rule=RULE,
         evidence=event.evidence,
     )
