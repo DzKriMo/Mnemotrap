@@ -92,7 +92,7 @@ choices made so far.
 | [Live service](deploy/README.md), API and dashboard | working |
 | [Agents](lab/agents/README.md) of the paper on real hosts | working, 180 sessions with [four language models](docs/detector-first-look.md#four-language-models): two are detected well, two are not |
 | [Trap](docs/trap.md): bait for each attacker, with approval and audit log | working, tested with scripted attackers and [four language models](docs/trap.md#language-models): two walk into it, two do not |
-| [Everyday work](docs/false-alarms.md): administrators, backups, Ansible, scanners | false alarms measured on 140 runs, known jobs listed and tested on 65 more |
+| [Everyday work](docs/false-alarms.md): administrators, backups, Ansible, scanners | false alarms measured on 140 runs, known jobs listed and tested on 66 more |
 
 ## Running it
 

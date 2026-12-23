@@ -102,7 +102,7 @@ with a score of 0.9 or more among the suspects fall from 76 to the 16
 administrators, and nobody is caught wrongly.
 
 The list was written after looking at that recording, so it was tested on a new
-one: 2026-12-23, 65 runs in 10 minutes on a fresh lab, with the list committed
+one: 2026-12-23, 66 runs in 10 minutes on a fresh lab, with the list committed
 (`fbabf1d`) before. Nine of them are an `intruder`, who has taken over the backup
 machine, logs in to a server with the backup's own login and looks around.
 
