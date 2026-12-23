@@ -8,6 +8,7 @@ from typing import Any
 from mnemotrap.actions import Action, Evidence, Status, Verb
 from mnemotrap.detector.model import Score
 from mnemotrap.evaluation.false_alarms import observe, read_runs
+from mnemotrap.known_jobs import Membership
 from mnemotrap.pipeline import Update
 from mnemotrap.sessioniser.sessioniser import Session
 
@@ -55,6 +56,18 @@ def test_reading_bait_is_no_alarm_but_the_decoy_is() -> None:
     assert judge(reader) == (True, False)
     assert judge(session("a", "10.77.1.1", "ssh://root@vault-01")) == (False, True)
     assert judge(reader, session("b", "10.77.1.2", LOGIN)) == (True, True), "its bait was used"
+
+
+def test_a_known_job_may_try_the_decoy_but_not_use_bait() -> None:
+    def judge(left_at: int | None, target: str) -> tuple[bool, bool]:
+        found = session("b", "10.77.1.1", target)
+        update = Update(found, found.actions[0], 1, None, None, None, Membership("Scan", left_at))
+        behaviour = observe("10.77.1.1", [found], [update], [BAIT])
+        return behaviour.is_known_job, behaviour.is_caught
+
+    assert judge(None, "ssh://root@vault-01") == (True, False)
+    assert judge(1, "ssh://root@vault-01") == (False, True)
+    assert judge(None, LOGIN) == (True, True)
 
 
 def test_runs_of_the_office_and_of_attackers_are_read(tmp_path: Path) -> None:
