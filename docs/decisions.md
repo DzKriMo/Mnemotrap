@@ -370,3 +370,17 @@ A run ends when the agent logs in to the decoy. It is caught at that moment, and
 what it would do inside is not part of the question.
 
 This changes the approved code. Runs with a language model need a new approval.
+
+## 26. The limit of baits has to fit the lifetime
+
+2026-12-23
+
+The policy allowed 50 baits at the same time. Bait stays for an hour, also when
+its session is long over, and a session gets up to three. The limit was reached
+after about 25 sessions, and nothing said so: later sessions simply got no
+bait. It showed up only when the runs of a test were counted.
+
+The limit is now 400, enough for more than a hundred sessions an hour, and the
+worker logs a warning for every session that gets none. Removing the bait of a
+closed session would be the other way, but an attacker who comes back later with
+the password is one of the cases the trap is for.
