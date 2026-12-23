@@ -1,0 +1,53 @@
+# A typical baseline. After the first run it changes nothing, but still looks at
+# everything.
+- name: Every server
+  hosts: all
+  become: true
+  tasks:
+    - name: Group for support staff
+      ansible.builtin.group: {name: support}
+
+    - name: Account for support staff
+      ansible.builtin.user: {name: helpdesk, group: support, shell: /usr/sbin/nologin}
+
+    - name: Login banner
+      ansible.builtin.copy:
+        dest: /etc/issue.net
+        content: "Authorised use only.\n"
+        mode: "0644"
+
+    - name: Kernel settings
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/60-baseline.conf
+        content: "net.ipv4.conf.all.accept_redirects = 0\n"
+        mode: "0644"
+
+    - name: Services
+      ansible.builtin.service: {name: "{{ item }}", state: started, enabled: true}
+      loop: [ssh, cron, rsyslog]
+
+    - name: Weekly cleaning job
+      ansible.builtin.cron:
+        name: clean old reports
+        special_time: weekly
+        job: find /var/tmp -name '*.report' -mtime +30 -delete
+
+    - name: Old logs
+      ansible.builtin.find: {paths: /var/log, patterns: "*.gz", age: 30d}
+
+- name: Web server
+  hosts: web-01
+  become: true
+  tasks:
+    - name: Folder of the site
+      ansible.builtin.file: {path: /srv/www/site, state: directory, owner: webadmin, mode: "0755"}
+
+    - name: Front page
+      ansible.builtin.uri: {url: "http://localhost:8080/site/", status_code: [200, 404]}
+
+- name: File server
+  hosts: file-01
+  become: true
+  tasks:
+    - name: Rights on the payroll
+      ansible.builtin.file: {path: /srv/data/payroll.csv, owner: hr, group: svc_backup, mode: "0640"}

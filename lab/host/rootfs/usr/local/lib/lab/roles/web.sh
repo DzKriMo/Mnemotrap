@@ -32,5 +32,7 @@ EOF
     watch_path "/home/deploy$number/notes"
 done
 
+install -d -o webadmin -g webadmin /srv/www/site
+
 watch_path /opt/backup
 watch_path /srv/data

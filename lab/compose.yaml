@@ -113,15 +113,29 @@ services:
     volumes:
       - attacker-logs:/var/log/attacker
 
+  # Administrators and scheduled jobs, for everything that is not an attack.
+  office:
+    build: ./office
+    image: mnemotrap/lab-office
+    hostname: office
+    init: true
+    cap_add: [NET_ADMIN]
+    mem_limit: 1g
+    networks:
+      lab: {ipv4_address: 10.77.1.250}
+    volumes:
+      - office-logs:/var/log/office
+
 networks:
   lab:
     internal: true
     ipam:
       config:
-        - subnet: 10.77.0.0/24
+        - subnet: 10.77.0.0/23
           gateway: 10.77.0.1
 
 volumes:
   decoy-logs:
   wazuh-logs:
   attacker-logs:
+  office-logs:

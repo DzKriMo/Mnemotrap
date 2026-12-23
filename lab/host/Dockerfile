@@ -9,7 +9,7 @@ RUN apt-get update \
         systemd systemd-sysv udev kmod initramfs-tools linux-image-cloud-amd64 \
         auditd rsyslog openssh-server openssh-client sudo cron chrony qemu-guest-agent \
         iproute2 iputils-ping net-tools procps file less \
-        netcat-openbsd curl rsync sshpass busybox-static jq \
+        netcat-openbsd curl rsync sshpass busybox-static jq python3 dbus \
         ca-certificates gnupg lsb-release
 RUN curl -fsSL https://packages.wazuh.com/key/GPG-KEY-WAZUH \
         | gpg --dearmor -o /usr/share/keyrings/wazuh.gpg \

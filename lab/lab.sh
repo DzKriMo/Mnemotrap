@@ -4,8 +4,9 @@
 #   lab/lab.sh up [dashboard]  start the lab and wait until every host is ready,
 #                              with Wazuh's own dashboard if asked for
 #   lab/lab.sh attack NAME     run a scripted attack (or "all")
+#   lab/lab.sh everyday [...]  do everyday work, see lab/office/everyday.py
 #   lab/lab.sh exec HOST CMD   run a command on a lab host, out of band
-#   lab/lab.sh export DIR      copy the raw archive and the attacker log to DIR
+#   lab/lab.sh export DIR      copy the raw archive and the logs of all runs to DIR
 #   lab/lab.sh down            stop the lab and delete its data
 #   lab/lab.sh prepare         load the KVM module only
 set -euo pipefail
@@ -66,6 +67,9 @@ case "${1:-}" in
     attack)
         docker compose exec -T attacker python attacks.py "${2:?attack name}"
         ;;
+    everyday)
+        docker compose exec -T office python everyday.py "${@:2}"
+        ;;
     exec)
         host=${2:?host}
         shift 2
@@ -80,14 +84,16 @@ case "${1:-}" in
                 sort -n | cut -d" " -f2 | xargs -r zcat -f
             cat archives.json' > "$directory/archives.json"
         docker compose exec -T attacker cat /var/log/attacker/steps.jsonl \
-            > "$directory/steps.jsonl"
+            > "$directory/steps.jsonl" || true  # there may be no attack
+        docker compose exec -T office cat /var/log/office/runs.jsonl \
+            > "$directory/runs.jsonl" || true
         wc -l "$directory"/*.json*
         ;;
     down)
         docker compose -f compose.yaml -f compose.dashboard.yaml down --volumes
         ;;
     *)
-        sed -n '2,11s/^# \{0,1\}//p' lab.sh
+        sed -n '2,12s/^# \{0,1\}//p' lab.sh
         exit 2
         ;;
 esac

@@ -1,0 +1,13 @@
+all:
+  vars:
+    ansible_user: automation
+    ansible_password: Aut0-Lab-26
+    ansible_python_interpreter: /usr/bin/python3
+    ansible_ssh_common_args: -o PreferredAuthentications=password -o UserKnownHostsFile=/dev/null
+  hosts:
+    web-01: {ansible_host: 10.77.0.11}
+    file-01: {ansible_host: 10.77.0.12}
+    jump-01: {ansible_host: 10.77.0.13}
+    app-01: {ansible_host: 10.77.0.14}
+    db-01: {ansible_host: 10.77.0.15}
+    mail-01: {ansible_host: 10.77.0.16}
