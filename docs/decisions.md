@@ -401,3 +401,20 @@ attempt does not, because any port scan makes one.
 The two are not equally strong. Bait names the session it was made for, whatever
 goes wrong with the tracking. A refused login depends on the tracking alone. The
 dashboard and the evaluation therefore keep them apart.
+
+## 28. Everyday work comes from a machine of its own
+
+2026-12-23
+
+False alarms can only be measured with work that is not an attack. It runs from a
+second unmonitored machine, `office`, with the real tools instead of imitations:
+Ansible opens six hosts at once and nmap speaks to SSH in ways no script of ours
+did, and both exposed gaps in the rules.
+
+Every run needs its own address, or all of them would be one session. Most of the
+tools cannot choose their address, so each run has its own user and the kernel
+picks the address by user.
+
+The rules were changed after a trial and then left alone. Judging them by the
+recording they were written on would hide exactly the faults this is meant to
+find.

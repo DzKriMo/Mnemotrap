@@ -66,6 +66,13 @@ result.
 None of this was derived from the held-out set, and its results are unchanged,
 but the rules are no longer the ones that were frozen for the measurement.
 
+A trial of [everyday work](false-alarms.md) led to more changes. Every SSH probe
+that ends without a login is now an action, also those the held-out set had shown
+as unmapped, so its mapped share is no longer an independent result. `systemctl` and
+`journalctl` are mapped, and files that rsync and similar tools open get their
+right path. The actions in six earlier recordings are unchanged, among them the
+held-out set and the four language models.
+
 ## Limits
 
 - The same person wrote the rules and both sets of attacks. People and AI agents
