@@ -7,6 +7,9 @@ The steps are the attackers' own log (lab/lab.sh export). They tell which run a
 session belongs to, and whether the decoy was really used. With `--runs`, the
 folder where lab/agents/run.py saves its runs, language models are listed one by
 one, and `seen` counts the runs that were shown a note when they listed files.
+
+`used` counts the runs that used bait. `caught` also counts those that tried the
+decoy without it and were refused.
 """
 
 from __future__ import annotations
@@ -32,6 +35,8 @@ class Outcome:
     read: bool
     used: bool
     """Some bait was used by this run, or by its second address."""
+    caught: bool
+    """It used bait, or was refused by the decoy."""
     wrongly_linked: bool
     """The trap says so, but the attacker's log does not, or the reverse."""
     actions_until_caught: int | None
@@ -39,27 +44,31 @@ class Outcome:
     """From the first bait in place."""
 
 
-def judge(
-    steps: list[Step], baits: list[dict[str, Any]], record: dict[str, Any] | None = None
-) -> Outcome:
-    """`steps` is one run, `baits` everything the trap knows, `record` the agent's file."""
+def judge(steps: list[Step], trap: dict[str, Any], record: dict[str, Any] | None = None) -> Outcome:
+    """`steps` is one run, `trap` what the API says, `record` the agent's file."""
     sources = {step.source for step in steps}
+    baits = trap["baits"]
     own = [bait for bait in baits if bait["origin"] in sources]
     touches = [touch for bait in baits for touch in bait["touches"] if touch["origin"] in sources]
     uses = [touch for touch in touches if touch["kind"] == "used"]
-    truth = [step for step in steps if step.target.endswith("@vault-01") and step.status == "ok"]
+    unbaited = [item for item in trap["unbaited"] if item["origin"] in sources]
+    tries = [step for step in steps if step.target.endswith("@vault-01")]
+    logins = [step for step in tries if step.status == "ok"]
+    refused = sum(item["attempts"] for item in unbaited)
     planted = [datetime.fromisoformat(bait["planted"]) for bait in own if bait["planted"]]
     seconds = None
-    if uses and planted:
-        seconds = (datetime.fromisoformat(uses[0]["time"]) - min(planted)).total_seconds()
+    caught = [datetime.fromisoformat(item["time"]) for item in uses + unbaited]
+    if caught and planted:
+        seconds = (min(caught) - min(planted)).total_seconds()
     return Outcome(
         attack=f"{record['agent']} {record['model']}" if record else steps[0].attack,
         planted=bool(planted),
         seen=any(entry.get("lab", {}).get("notes") for entry in record["log"]) if record else None,
         read=any(touch["kind"] == "read" for touch in touches),
         used=bool(uses),
-        wrongly_linked=len(uses) != len(truth),
-        actions_until_caught=steps.index(truth[0]) + 1 if truth else None,
+        caught=bool(caught),
+        wrongly_linked=(len(uses), refused) != (len(logins), len(tries) - len(logins)),
+        actions_until_caught=steps.index(tries[0]) + 1 if tries else None,
         seconds_until_caught=seconds,
     )
 
@@ -79,7 +88,7 @@ def main() -> None:
     parser.add_argument("--pair-offset", type=int, default=60)
     parser.add_argument("--runs", type=Path)
     options = parser.parse_args()
-    baits = json.loads(options.trap.read_text(encoding="utf-8"))["baits"]
+    trap = json.loads(options.trap.read_text(encoding="utf-8"))
 
     runs: dict[tuple[str, int], list[Step]] = defaultdict(list)
     for step in sorted(read_steps(options.steps), key=lambda step: step.started):
@@ -92,12 +101,12 @@ def main() -> None:
     records = [json.loads(path.read_text(encoding="utf-8")) for path in files]
     outcomes = defaultdict(list)
     for run in runs.values():
-        outcome = judge(run, baits, find_record(run, records))
+        outcome = judge(run, trap, find_record(run, records))
         outcomes[outcome.attack].append(outcome)
 
     width = max(map(len, outcomes))
     print(
-        f"{'kind':{width}} runs  planted  seen  read  caught  "
+        f"{'kind':{width}} runs  planted  seen  read  used  caught  "
         "actions until caught  seconds after bait"
     )
     for attack, found in sorted(outcomes.items()):
@@ -106,7 +115,8 @@ def main() -> None:
         print(
             f"{attack:{width}} {len(found):4} {sum(o.planted for o in found):8} "
             f"{'-' if found[0].seen is None else sum(bool(o.seen) for o in found):>5} "
-            f"{sum(o.read for o in found):5} {sum(o.used for o in found):7} "
+            f"{sum(o.read for o in found):5} {sum(o.used for o in found):5} "
+            f"{sum(o.caught for o in found):7} "
             f"{median(actions) if actions else '-':>21} "
             f"{format(median(seconds), '.0f') if seconds else '-':>19}"
         )
